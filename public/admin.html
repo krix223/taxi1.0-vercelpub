@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin — Taxi Shuttle</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .admin-wrap{max-width:1200px;margin:16px auto;padding:0 16px}
+    /* Tabs */
+    .tabs{position:sticky;top:0;z-index:6;display:flex;gap:8px;align-items:center;margin:8px 0 12px;background:rgba(11,14,20,.85);backdrop-filter:saturate(180%) blur(6px);padding:8px;border-bottom:1px solid var(--border)}
+    .tab{padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:#0b0e14;color:var(--text);cursor:pointer}
+    .tab.active{background:#111624;border-color:#2a3448}
+    .tab-panel[hidden]{display:none}
+
+    .admin-toolbar{position:sticky;top:46px;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:8px 0;background:rgba(11,14,20,.85);backdrop-filter:saturate(180%) blur(6px);border-bottom:1px solid var(--border)}
+    .admin-toolbar input,.admin-toolbar select{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0c0f16;color:var(--text)}
+    .admin-toolbar .token{min-width:220px}
+
+    /* Advanced panel */
+    .adv-panel{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:#0b0e14}
+    .adv-row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+
+    .calendar{display:grid;grid-template-columns:120px repeat(7,1fr);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+    .cal-header{display:contents}
+    .cal-header div{background:#0b0e14;color:var(--muted);padding:10px 8px;border-bottom:1px solid var(--border);font-weight:600}
+    .cal-header .time-col{background:#0b0e14}
+    .cal-grid{display:contents}
+    .time-col{background:#0b0e14;color:var(--muted);border-right:1px solid var(--border)}
+    .time-slot{height:48px;padding:6px 8px;border-bottom:1px dashed #1a2130;font-size:12px}
+    .day-col{position:relative;border-right:1px solid var(--border)}
+    .booking{position:absolute;left:6px;right:6px;border-radius:8px;padding:6px 8px;background:#1b2332;border:1px solid #2a3448;box-shadow:0 4px 18px rgba(0,0,0,.25);cursor:pointer}
+    .booking .time{font-weight:700}
+    .booking .route{font-size:12px;color:var(--muted)}
+    .booking.cancelled{opacity:.5;border-style:dashed}
+    .booking.completed{background:#0f2119;border-color:#174e36}
+    .booking .driver{margin-top:4px;font-size:12px;color:var(--accent)}
+    .legend{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:13px;margin:10px 0}
+    .legend .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;background:#1b2332;border:1px solid #2a3448}
+    .legend .sw.completed{background:#0f2119;border-color:#174e36}
+    .legend .sw.cancelled{background:transparent;border:1px dashed #2a3448}
+
+    .toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9999}
+    .toast{background:#0b0e14;border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+
+    dialog{border:1px solid var(--border);border-radius:10px;background:#0b0e14;color:var(--text)}
+    .modal{min-width:320px;max-width:520px}
+    .modal .title{font-weight:800;margin-bottom:8px}
+    .modal .row{margin:6px 0;color:var(--muted)}
+    .modal select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:#0c0f16;color:var(--text)}
+    .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <h1>Admin Panel</h1>
+
+    <!-- Tabs navigation -->
+    <div class="tabs" role="tablist" aria-label="Admin sections">
+      <button id="tabCalendar" role="tab" aria-controls="panelCalendar" aria-selected="true" class="tab active">Calendar</button>
+      <button id="tabHotels" role="tab" aria-controls="panelHotels" aria-selected="false" class="tab">Hotels</button>
+      <button id="tabSettings" role="tab" aria-controls="panelSettings" aria-selected="false" class="tab">Settings</button>
+      <button id="tabDrivers" role="tab" aria-controls="panelDrivers" aria-selected="false" class="tab">Drivers</button>
+    </div>
+
+    <!-- Calendar Panel -->
+    <section id="panelCalendar" class="tab-panel" role="tabpanel" aria-labelledby="tabCalendar">
+      <div class="admin-toolbar">
+        <label>Date from <input type="date" id="fromDate"></label>
+        <label>to <input type="date" id="toDate"></label>
+        <select id="quickRange" title="Quick range">
+          <option value="today">Today</option>
+          <option value="tomorrow">Tomorrow</option>
+          <option value="week">This week</option>
+        </select>
+        <button id="refreshBtn">Refresh</button>
+        <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
+        <button id="advToggleBtn" class="btn btn-ghost" aria-expanded="false" aria-controls="advancedPanel">Advanced filters</button>
+        <span style="flex:1"></span>
+        <a class="btn btn-ghost" href="/">← Public site</a>
+      </div>
+
+      <div id="advancedPanel" class="adv-panel" hidden>
+        <div class="adv-row">
+          <select id="statusFilter" title="Status filter">
+            <option value="all">All</option>
+            <option value="booked">Booked</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select id="driverFilter" title="Driver filter">
+            <option value="all">Any driver</option>
+            <option value="unassigned">Unassigned</option>
+          </select>
+          <label><input type="checkbox" id="unassignedOnly"> Unassigned only</label>
+          <label>Hours
+            <select id="startHour">
+              <option>00</option>
+              <option>01</option>
+              <option>02</option>
+              <option>03</option>
+              <option>04</option>
+              <option>05</option>
+              <option>06</option>
+              <option>07</option>
+              <option>08</option>
+              <option>09</option>
+              <option>10</option>
+              <option>11</option>
+              <option>12</option>
+              <option>13</option>
+              <option>14</option>
+              <option>15</option>
+              <option>16</option>
+              <option>17</option>
+              <option>18</option>
+              <option>19</option>
+              <option>20</option>
+              <option>21</option>
+              <option>22</option>
+              <option>23</option>
+            </select>
+            -
+            <select id="endHour">
+              <option>01</option>
+              <option>02</option>
+              <option>03</option>
+              <option>04</option>
+              <option>05</option>
+              <option>06</option>
+              <option>07</option>
+              <option>08</option>
+              <option>09</option>
+              <option>10</option>
+              <option>11</option>
+              <option>12</option>
+              <option>13</option>
+              <option>14</option>
+              <option>15</option>
+              <option>16</option>
+              <option>17</option>
+              <option>18</option>
+              <option>19</option>
+              <option>20</option>
+              <option>21</option>
+              <option>22</option>
+              <option>23</option>
+              <option>24</option>
+            </select>
+          </label>
+          <label>Row height
+            <select id="slotHeight">
+              <option value="36">Compact</option>
+              <option value="48" selected>Comfort</option>
+              <option value="60">Tall</option>
+            </select>
+          </label>
+        </div>
+        <div class="adv-row">
+          <input id="adminToken" class="token" type="password" placeholder="Enter admin token" />
+          <button id="saveToken">Use token</button>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span><span class="sw"></span> booked</span>
+        <span><span class="sw completed"></span> completed</span>
+        <span><span class="sw cancelled"></span> cancelled</span>
+      </div>
+      <div id="calendar" class="calendar" aria-live="polite"></div>
+    </section>
+
+    <!-- Settings Panel -->
+    <section id="panelSettings" class="tab-panel" role="tabpanel" aria-labelledby="tabSettings" hidden>
+      <h2>Settings</h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr; gap:12px; align-items:end">
+        <div>
+          <label for="defaultPriceLabel">Default price label (public site)</label>
+          <input id="defaultPriceLabel" placeholder="e.g., €25 / ride" />
+        </div>
+        <div>
+          <button id="saveSettingsBtn" style="margin-top:24px">Save settings</button>
+          <span id="settingsMsg" class="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Drivers Panel -->
+    <section id="panelDrivers" class="tab-panel" role="tabpanel" aria-labelledby="tabDrivers" hidden>
+      <h2>Drivers</h2>
+      <div class="grid" style="grid-template-columns:1.2fr 1fr 1fr 1fr auto; gap:10px; align-items:end">
+        <div>
+          <label for="newDriverName">Name</label>
+          <input id="newDriverName" placeholder="Driver name" />
+        </div>
+        <div>
+          <label for="newDriverPhone">Phone</label>
+          <input id="newDriverPhone" placeholder="e.g., +3556xxxxxxx" />
+        </div>
+        <div>
+          <label for="newDriverPlate">Car plate</label>
+          <input id="newDriverPlate" placeholder="e.g., AB 123 CD" />
+        </div>
+        <div>
+          <label for="newDriverCar">Car</label>
+          <input id="newDriverCar" placeholder="e.g., VW Passat (black)" />
+        </div>
+        <div>
+          <button id="addDriverBtn" style="margin-top:24px">Add driver</button>
+        </div>
+      </div>
+      <div id="driversMsg" class="status" aria-live="polite" style="margin-top:6px"></div>
+      <div id="driversList" style="margin-top:12px"></div>
+    </section>
+
+    <!-- Hotels Panel -->
+    <section id="panelHotels" class="tab-panel" role="tabpanel" aria-labelledby="tabHotels" hidden>
+      <h2>Hotels</h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr; gap:12px; align-items:end">
+        <div>
+          <label for="hotelSlug">Slug</label>
+          <input id="hotelSlug" placeholder="e.g., x16 or plaza-tirana" />
+        </div>
+        <div>
+          <label for="hotelName">Display name</label>
+          <input id="hotelName" placeholder="e.g., Hotel Plaza Tirana" />
+        </div>
+        <div>
+          <label for="hotelPrice">Price label (optional)</label>
+          <input id="hotelPrice" placeholder="e.g., 1600 ALL / 16 EUR" />
+        </div>
+        <div>
+          <label for="hotelActive">Active</label>
+          <select id="hotelActive">
+            <option value="1">Active</option>
+            <option value="0">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <div class="admin-toolbar" style="margin-top:10px">
+        <button id="createHotelBtn">Add hotel</button>
+        <span id="hotelMsg" class="status" aria-live="polite"></span>
+      </div>
+
+      <div id="hotelsList" style="margin-top:10px"></div>
+    </section>
+  </div>
+
+  <dialog id="bookingModal" class="modal">
+    <form method="dialog">
+      <div class="title">Booking details</div>
+      <div class="row" id="bkWhen"></div>
+      <div class="row" id="bkRoute"></div>
+      <div class="row" id="bkPassenger"></div>
+      <div class="row" id="bkNotes"></div>
+      <div class="row" id="bkResWrap">Reservation #: <span id="bkResNo" style="font-weight:700"></span>
+        <button type="button" id="copyResNo" style="margin-left:8px">Copy</button>
+      </div>
+      <div class="row">
+        <label>Assign driver
+          <select id="driverSelect"></select>
+        </label>
+      </div>
+      <div class="actions">
+        <button value="close" type="reset">Close</button>
+        <button id="confirmBooking" type="button">Confirm & generate #</button>
+        <button id="markCompleted" type="button">Mark completed</button>
+        <button id="cancelBooking" type="button" class="btn btn-ghost">Cancel booking</button>
+        <button id="saveAssign" type="button">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+  <script src="/admin.js"></script>
+</body>
+</html>

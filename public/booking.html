@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Book a Ride • Taxi Shuttle</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+  <main>
+    <section class="booking-card">
+      <a class="breadcrumb" href="#" id="backLink" aria-label="Back to last page">← Back</a>
+      <h1>Book your ride</h1>
+
+      <div class="order-summary" aria-live="polite">
+        <div class="os-route" id="routeSummary">Pickup → Dropoff</div>
+        <div class="os-meta">
+          <span id="dateSummary">Date: —</span>
+          <span>•</span>
+          <span id="timeSummary">Time: —</span>
+          <span>•</span>
+          <span id="priceSummary">Price: —</span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label for="date">Choose date</label>
+          <input type="date" id="date" />
+        </div>
+        <div class="field">
+          <label for="timeSelect">Select time (24h)</label>
+          <select id="timeSelect" class="time-select"></select>
+        </div>
+      </div>
+
+      <form id="bookingForm" class="form">
+        <div class="grid">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" placeholder="Your full name" required />
+          </div>
+          <div class="field">
+            <label for="countryPrefix">Phone</label>
+            <div class="grid" style="grid-template-columns: 200px 1fr; gap:8px;">
+              <select id="countryPrefix" aria-label="Country calling code" required></select>
+              <input id="localPhone" inputmode="numeric" pattern="[0-9 ]+" placeholder="Local number" required />
+            </div>
+            <small class="muted">Use your country code and local number. We require international format.</small>
+          </div>
+        </div>
+        <div class="grid" style="grid-template-columns:1fr auto 1fr; gap:8px; align-items:end">
+          <div class="field">
+            <label for="pickup">Pickup</label>
+            <input id="pickup" placeholder="Address or location" required />
+          </div>
+          <div class="field" style="min-width:56px; text-align:center">
+            <label for="swapRoute" style="visibility:hidden">Swap</label>
+            <button type="button" id="swapRoute" title="Swap pickup and dropoff" aria-label="Swap pickup and dropoff" style="width:48px; height:40px; border-radius:10px; border:1px solid var(--border); background:#0c0f16; color:var(--text); cursor:pointer">⇄</button>
+          </div>
+          <div class="field">
+            <label for="dropoff">Dropoff</label>
+            <input id="dropoff" placeholder="Address or location" required />
+          </div>
+        </div>
+
+        <div class="field" id="flightField" style="display:none">
+          <label for="flightNumber" id="flightLabel">Flight number</label>
+          <input id="flightNumber" placeholder="e.g., W6 6611" />
+          <small class="muted">Required for airport pickups/dropoffs</small>
+        </div>
+
+        <div class="field">
+          <label for="notes">Notes (optional)</label>
+          <textarea id="notes" rows="3" placeholder="Luggage, child seat…"></textarea>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="orderBtn" disabled>Order Taxi</button>
+        </div>
+      </form>
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-col">
+        <div class="brand">TAXI SHUTTLE</div>
+        <small>Powered by Google Calendar • Minimal design</small>
+      </div>
+      <div class="footer-col">
+        <a class="footer-link" href="tel:+35560000000">Call: +355 60 000 000</a>
+        <a class="footer-link" href="https://wa.me/35560000000" target="_blank" rel="noopener">WhatsApp</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function(){
+      const back = document.getElementById('backLink');
+      if (!back) return;
+      back.addEventListener('click', function(ev){
+        ev.preventDefault();
+        // Prefer real browser back if possible
+        if (window.history && history.length > 1) {
+          history.back();
+          return;
+        }
+        // Same-origin referrer fallback
+        let ref = document.referrer;
+        try{
+          if (ref) {
+            const u = new URL(ref, location.href);
+            if (u.origin === location.origin) {
+              location.href = u.href;
+              return;
+            }
+          }
+        }catch{}
+        // If we have a hotel source tag, go back to that hotel page
+        try{
+          const qs = new URLSearchParams(location.search);
+          const src = qs.get('source') || '';
+          const m = /^hotel:([a-z0-9-]+)$/i.exec(src);
+          if (m && m[1]) {
+            location.href = `/hotels/${m[1].toLowerCase()}`;
+            return;
+          }
+        }catch{}
+        // Final safe fallback
+        location.href = '/#rides';
+      });
+    })();
+  </script>
+
+  <!-- Success popup -->
+  <div id="successModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:999; align-items:center; justify-content:center;">
+    <div style="background:#0c0f16; border:1px solid var(--border); border-radius:12px; padding:20px; max-width:520px; margin:16px; color:var(--text); box-shadow:0 10px 40px rgba(0,0,0,.5)">
+      <h3 style="margin-top:0">Booking received</h3>
+      <p style="color:var(--muted)">If you do not receive a confirmation about your transport 48 hours before the scheduled time, please resubmit your details.</p>
+      <div style="margin-top:14px; text-align:right">
+        <button id="closeModalBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

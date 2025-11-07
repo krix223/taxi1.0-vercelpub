@@ -1,0 +1,362 @@
+const priceEl = document.getElementById('priceLabel');
+const dateEl = document.getElementById('date');
+const timeSelectEl = document.getElementById('timeSelect');
+const formEl = document.getElementById('bookingForm');
+const orderBtn = document.getElementById('orderBtn');
+const statusEl = document.getElementById('status');
+const params = new URLSearchParams(window.location.search);
+const isCustom = params.get('custom') === '1';
+
+let selectedTime = null;
+let config = { priceLabel: '', slotMinutes: 30, timezone: 'UTC' };
+let currentPrice = '—';
+
+// Phone prefix data (EU pinned at top)
+const EU_CODES = ['+43','+32','+359','+385','+357','+420','+45','+372','+358','+33','+49','+30','+36','+353','+39','+371','+370','+352','+356','+31','+48','+351','+40','+421','+386','+34','+46'];
+const COUNTRIES = [
+  // Balkans and nearby
+  { code: '+355', name: 'Albania', flag: '🇦🇱' },
+  { code: '+387', name: 'Bosnia and Herzegovina', flag: '🇧🇦' },
+  { code: '+383', name: 'Kosovo', flag: '🇽🇰' },
+  { code: '+382', name: 'Montenegro', flag: '🇲🇪' },
+  { code: '+389', name: 'North Macedonia', flag: '🇲🇰' },
+  { code: '+381', name: 'Serbia', flag: '🇷🇸' },
+  { code: '+30', name: 'Greece', flag: '🇬🇷' },
+  { code: '+40', name: 'Romania', flag: '🇷🇴' },
+  { code: '+359', name: 'Bulgaria', flag: '🇧🇬' },
+  { code: '+385', name: 'Croatia', flag: '🇭🇷' },
+  { code: '+386', name: 'Slovenia', flag: '🇸🇮' },
+  // EU/EEA
+  { code: '+43', name: 'Austria', flag: '🇦🇹' },
+  { code: '+32', name: 'Belgium', flag: '🇧🇪' },
+  { code: '+357', name: 'Cyprus', flag: '🇨🇾' },
+  { code: '+420', name: 'Czechia', flag: '🇨🇿' },
+  { code: '+45', name: 'Denmark', flag: '🇩🇰' },
+  { code: '+372', name: 'Estonia', flag: '🇪🇪' },
+  { code: '+358', name: 'Finland', flag: '🇫🇮' },
+  { code: '+33', name: 'France', flag: '🇫🇷' },
+  { code: '+49', name: 'Germany', flag: '🇩🇪' },
+  { code: '+36', name: 'Hungary', flag: '🇭🇺' },
+  { code: '+353', name: 'Ireland', flag: '🇮🇪' },
+  { code: '+39', name: 'Italy', flag: '🇮🇹' },
+  { code: '+371', name: 'Latvia', flag: '🇱🇻' },
+  { code: '+370', name: 'Lithuania', flag: '🇱🇹' },
+  { code: '+352', name: 'Luxembourg', flag: '🇱🇺' },
+  { code: '+356', name: 'Malta', flag: '🇲🇹' },
+  { code: '+31', name: 'Netherlands', flag: '🇳🇱' },
+  { code: '+47', name: 'Norway', flag: '🇳🇴' },
+  { code: '+48', name: 'Poland', flag: '🇵🇱' },
+  { code: '+351', name: 'Portugal', flag: '🇵🇹' },
+  { code: '+421', name: 'Slovakia', flag: '🇸🇰' },
+  { code: '+34', name: 'Spain', flag: '🇪🇸' },
+  { code: '+46', name: 'Sweden', flag: '🇸🇪' },
+  { code: '+41', name: 'Switzerland', flag: '🇨🇭' },
+  { code: '+44', name: 'United Kingdom', flag: '🇬🇧' },
+  // Other common origins
+  { code: '+90', name: 'Turkey', flag: '🇹🇷' },
+  { code: '+971', name: 'United Arab Emirates', flag: '🇦🇪' },
+  { code: '+966', name: 'Saudi Arabia', flag: '🇸🇦' },
+  { code: '+7', name: 'Russia/Kazakhstan', flag: '🇷🇺' },
+  { code: '+380', name: 'Ukraine', flag: '🇺🇦' },
+  { code: '+373', name: 'Moldova', flag: '🇲🇩' },
+  { code: '+1', name: 'United States/Canada', flag: '🇺🇸' },
+];
+
+// Summary elements
+const routeSummaryEl = document.getElementById('routeSummary');
+const dateSummaryEl = document.getElementById('dateSummary');
+const timeSummaryEl = document.getElementById('timeSummary');
+const priceSummaryEl = document.getElementById('priceSummary');
+
+init();
+
+if (timeSelectEl) {
+  timeSelectEl.addEventListener('change', () => {
+    const v = timeSelectEl.value;
+    selectedTime = v || null;
+    orderBtn.disabled = !selectedTime;
+    setSummary();
+  });
+}
+
+function populateCountryPrefix() {
+  const sel = document.getElementById('countryPrefix');
+  if (!sel) return;
+  sel.innerHTML = '';
+  const euGroup = document.createElement('optgroup');
+  euGroup.label = 'EU countries';
+  const restGroup = document.createElement('optgroup');
+  restGroup.label = 'All countries';
+
+  // Make a unique ordered list with EU first
+  const euSet = new Set(EU_CODES);
+  const euList = COUNTRIES.filter(c => euSet.has(c.code));
+  const restList = COUNTRIES.filter(c => !euSet.has(c.code)).sort((a,b)=> a.name.localeCompare(b.name));
+
+  euList.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.code;
+    opt.textContent = `${c.flag} ${c.name} (${c.code})`;
+    euGroup.appendChild(opt);
+  });
+  restList.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.code;
+    opt.textContent = `${c.flag} ${c.name} (${c.code})`;
+    restGroup.appendChild(opt);
+  });
+  sel.appendChild(euGroup);
+  sel.appendChild(restGroup);
+
+  // Try preselect from URL or default to Albania if present
+  const fromParam = params.get('cc');
+  const defaultCode = fromParam || '+355';
+  const hasDefault = Array.from(sel.options).some(o => o.value === defaultCode);
+  sel.value = hasDefault ? defaultCode : sel.options[0]?.value;
+}
+
+function composeE164() {
+  const sel = document.getElementById('countryPrefix');
+  const local = document.getElementById('localPhone');
+  if (!sel || !local) return '';
+  const digits = (local.value || '').replace(/\D+/g, '');
+  const code = sel.value || '';
+  return `${code}${digits}`;
+}
+
+async function init() {
+  try {
+    const cfg = await (await fetch('/api/public-config')).json();
+    config = cfg;
+    const overridePrice = params.get('priceLabel');
+    currentPrice = isCustom ? 'You will get a price via WhatsApp' : (overridePrice || cfg.priceLabel || '—');
+    if (priceEl) priceEl.textContent = currentPrice;
+  } catch (e) {
+    currentPrice = '—';
+    if (priceEl) priceEl.textContent = 'Price';
+  }
+
+  // Optional prefill from query params (e.g., pickup=Hotel%20X&dropoff=TIA%20Airport)
+  const pickupParam = params.get('pickup');
+  const dropoffParam = params.get('dropoff');
+  const flightParam = params.get('flightNumber');
+  const pickupEl = document.getElementById('pickup');
+  const dropoffEl = document.getElementById('dropoff');
+  const flightField = document.getElementById('flightField');
+  const flightInput = document.getElementById('flightNumber');
+  const flightLabel = document.getElementById('flightLabel');
+
+  if (pickupParam && pickupEl) pickupEl.value = pickupParam;
+  if (dropoffParam && dropoffEl) dropoffEl.value = dropoffParam;
+  if (flightParam && flightInput) flightInput.value = flightParam;
+
+  // Allow editing even when prefilled by links (Hotel ↔ Airport)
+  // No readOnly lock — users can change pickup and destination freely.
+
+  // Show & require flight number when airport involved
+  const textIncludesAirport = (txt) => (txt || '').toLowerCase().includes('airport');
+  const setFlightVisibility = () => {
+    const requiresFlight = textIncludesAirport(pickupEl?.value) || textIncludesAirport(dropoffEl?.value);
+    if (requiresFlight) {
+      if (flightField) flightField.style.display = '';
+      if (flightInput) flightInput.required = true;
+      if (flightLabel) flightLabel.classList.add('required');
+    } else {
+      if (flightField) flightField.style.display = 'none';
+      if (flightInput) {
+        flightInput.required = false;
+        flightInput.value = '';
+      }
+      if (flightLabel) flightLabel.classList.remove('required');
+    }
+    setSummary();
+  };
+  setFlightVisibility();
+
+  // Update dynamically when user edits locations
+  [pickupEl, dropoffEl].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('input', () => { setFlightVisibility(); setSummary(); });
+  });
+
+  // Swap pickup and dropoff
+  const swapBtn = document.getElementById('swapRoute');
+  if (swapBtn && pickupEl && dropoffEl) {
+    swapBtn.addEventListener('click', () => {
+      const tmp = pickupEl.value;
+      pickupEl.value = dropoffEl.value;
+      dropoffEl.value = tmp;
+      setFlightVisibility();
+      setSummary();
+    });
+  }
+
+  // Default date: today in local timezone yyyy-mm-dd
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, '0');
+  const d = String(today.getDate()).padStart(2, '0');
+  const todayStr = `${y}-${m}-${d}`;
+  dateEl.value = todayStr;
+  dateEl.min = todayStr;
+  setSummary();
+  await loadAvailability();
+  populateCountryPrefix();
+  // basic input sanitization for local phone
+  const local = document.getElementById('localPhone');
+  if (local) {
+    local.addEventListener('input', () => {
+      local.value = local.value.replace(/[^0-9 ]+/g, '');
+    });
+  }
+  // close modal handler
+  const closeBtn = document.getElementById('closeModalBtn');
+  const modal = document.getElementById('successModal');
+  if (closeBtn && modal) {
+    closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
+  }
+}
+
+dateEl.addEventListener('change', () => {
+  setSummary();
+  loadAvailability();
+});
+
+function setSummary() {
+  const pickupEl = document.getElementById('pickup');
+  const dropoffEl = document.getElementById('dropoff');
+  const pickup = (pickupEl?.value || '').trim() || 'Pickup';
+  const dropoff = (dropoffEl?.value || '').trim() || 'Dropoff';
+  if (routeSummaryEl) routeSummaryEl.textContent = `${pickup} → ${dropoff}`;
+
+  if (dateSummaryEl) dateSummaryEl.textContent = `Date: ${dateEl?.value || '—'}`;
+  if (timeSummaryEl) timeSummaryEl.textContent = `Time: ${selectedTime || '—'}`;
+  if (priceSummaryEl) priceSummaryEl.textContent = `Price: ${currentPrice || '—'}`;
+}
+
+async function loadAvailability() {
+  selectedTime = null;
+  orderBtn.disabled = true;
+  statusEl.textContent = '';
+  const date = dateEl.value;
+  if (!date) return;
+  if (timeSelectEl) {
+    timeSelectEl.innerHTML = '<option>Loading…</option>';
+    timeSelectEl.disabled = true;
+  }
+  try {
+    const resp = await fetch(`/api/availability?date=${encodeURIComponent(date)}`);
+    const data = await resp.json();
+    renderTimeOptions(data.slots || []);
+  } catch (e) {
+    if (timeSelectEl) {
+      timeSelectEl.innerHTML = '<option>Failed to load availability</option>';
+      timeSelectEl.disabled = true;
+    }
+  }
+}
+
+function renderTimeOptions(slots) {
+  if (!timeSelectEl) return;
+  timeSelectEl.innerHTML = '';
+  if (!slots.length) {
+    const opt = document.createElement('option');
+    opt.textContent = 'No available times — choose another day';
+    opt.value = '';
+    timeSelectEl.appendChild(opt);
+    timeSelectEl.disabled = true;
+    selectedTime = null;
+    timeSummaryEl && (timeSummaryEl.textContent = 'Time: —');
+    return;
+  }
+  const placeholder = document.createElement('option');
+  placeholder.textContent = 'Select a time';
+  placeholder.value = '';
+  timeSelectEl.appendChild(placeholder);
+  slots.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.label;
+    opt.textContent = s.label;
+    timeSelectEl.appendChild(opt);
+  });
+  timeSelectEl.disabled = false;
+}
+
+formEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  statusEl.textContent = '';
+  if (!selectedTime) {
+    statusEl.textContent = 'Please select a time slot.';
+    return;
+  }
+  const pickupVal = document.getElementById('pickup').value.trim();
+  const dropoffVal = document.getElementById('dropoff').value.trim();
+  const flightInput = document.getElementById('flightNumber');
+  const flightVal = flightInput ? flightInput.value.trim() : '';
+  const requiresFlight = pickupVal.toLowerCase().includes('airport') || dropoffVal.toLowerCase().includes('airport');
+
+  const composedPhone = composeE164();
+  const payload = {
+    name: document.getElementById('name').value.trim(),
+    phone: composedPhone,
+    pickup: pickupVal,
+    dropoff: dropoffVal,
+    notes: document.getElementById('notes').value.trim(),
+    date: dateEl.value,
+    time: selectedTime,
+    flightNumber: flightVal || undefined,
+    source: params.get('source') || undefined,
+  };
+  if (!payload.name || !payload.phone || !payload.pickup || !payload.dropoff) {
+    statusEl.textContent = 'Please fill all required fields.';
+    return;
+  }
+  // Client-side phone validation in E.164
+  const e164 = /^\+[1-9]\d{6,14}$/;
+  if (!e164.test(payload.phone)) {
+    statusEl.textContent = 'Please enter a valid phone number (e.g., +3556xxxxxxx)';
+    return;
+  }
+  if (requiresFlight && !flightVal) {
+    statusEl.textContent = 'Flight number is required for airport rides.';
+    return;
+  }
+  orderBtn.disabled = true;
+  orderBtn.textContent = 'Booking…';
+  try {
+    const resp = await fetch('/api/book', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      statusEl.style.color = '#3ecf8e';
+      const orderLine = data.orderId ? ` Your Order ID is ${data.orderId}.` : '';
+      statusEl.textContent = `Booked! We have saved your ride.${orderLine} You will be contacted shortly.`;
+      // Show 48h confirmation notice popup
+      const modal = document.getElementById('successModal');
+      if (modal) {
+        modal.style.display = 'flex';
+      }
+      formEl.reset();
+      // Keep selected country prefix; only clear local number
+      const local = document.getElementById('localPhone');
+      if (local) local.value = '';
+      selectedTime = null;
+      await loadAvailability();
+    } else if (resp.status === 409) {
+      statusEl.style.color = '#ff9d9d';
+      statusEl.textContent = data.error || 'Selected time was just taken. Please choose another time.';
+    } else {
+      throw new Error(data.error || 'Booking failed');
+    }
+  } catch (err) {
+    statusEl.style.color = '#ff9d9d';
+    statusEl.textContent = 'Sorry, booking failed. Please try another time or contact us.';
+  } finally {
+    orderBtn.textContent = 'Order Taxi';
+    orderBtn.disabled = false;
+  }
+});
