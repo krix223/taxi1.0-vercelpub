@@ -6,9 +6,10 @@ import cors from 'cors';
 import crypto from 'crypto';
 import fs from 'fs';
 import multer from 'multer';
-import { getAvailableSlots, createBooking, deleteCalendarEvent, tagEventWithReservation } from './lib/googleCalendar.js';
+import { getAvailableSlots, createBooking, deleteCalendarEvent, tagEventWithReservation } from './lib/simpleCalendar.js';
+import { sendTelegramNotification, sendReminderNotification, sendTelegramText, deleteTelegramMessage, getTelegramCredentials } from './lib/telegram.js';
 import { CONFIG } from './lib/config.js';
-import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, updateBookingEvent, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting } from './lib/db.js';
+import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, updateBookingEvent, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking } from './lib/db.js';
 
 dotenv.config();
 
@@ -34,10 +35,140 @@ initDB();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Helper function for safe error responses (don't expose internal details in production)
+function safeErrorResponse(res, statusCode, message, internalError = null) {
+  if (internalError) {
+    console.error(`[Error ${statusCode}]`, internalError);
+  }
+  // In production, use generic message; in development, include details
+  const errorMessage = NODE_ENV === 'production' 
+    ? message 
+    : (internalError ? `${message}: ${internalError.message || internalError}` : message);
+  return res.status(statusCode).json({ error: errorMessage });
+}
+
+// Security: Rate limiting for API endpoints
+const rateLimitMap = new Map();
+const RATE_LIMIT_WINDOW = 15 * 60 * 1000; // 15 minutes
+const RATE_LIMIT_MAX_BOOKING = 5; // Max 5 bookings per 15 minutes per IP
+const RATE_LIMIT_MAX_API = 60; // Max 60 requests per minute per IP for other endpoints
+const RATE_LIMIT_API_WINDOW = 60 * 1000; // 1 minute
+
+function rateLimitMiddleware(req, res, next) {
+  const ip = req.ip || req.connection.remoteAddress || 'unknown';
+  const now = Date.now();
+  const path = req.path;
+  
+  // Booking endpoint: stricter limits
+  if (path === '/api/book') {
+    const key = `rate_booking_${ip}`;
+    const record = rateLimitMap.get(key);
+    
+    if (record) {
+      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_WINDOW);
+      if (record.requests.length >= RATE_LIMIT_MAX_BOOKING) {
+        return res.status(429).json({ 
+          error: 'Too many requests. Please wait a few minutes before booking again.' 
+        });
+      }
+      record.requests.push(now);
+    } else {
+      rateLimitMap.set(key, { requests: [now] });
+    }
+  }
+  // Other public API endpoints: general rate limiting
+  else if (path.startsWith('/api/') && !path.startsWith('/api/admin/')) {
+    const key = `rate_api_${ip}`;
+    const record = rateLimitMap.get(key);
+    
+    if (record) {
+      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_API_WINDOW);
+      if (record.requests.length >= RATE_LIMIT_MAX_API) {
+        return res.status(429).json({ 
+          error: 'Too many requests. Please slow down.' 
+        });
+      }
+      record.requests.push(now);
+    } else {
+      rateLimitMap.set(key, { requests: [now] });
+    }
+  }
+  
+  // Cleanup old entries periodically
+  if (Math.random() < 0.01) { // 1% chance to cleanup
+    for (const [k, v] of rateLimitMap.entries()) {
+      const window = k.startsWith('rate_booking_') ? RATE_LIMIT_WINDOW : RATE_LIMIT_API_WINDOW;
+      v.requests = v.requests.filter(time => now - time < window);
+      if (v.requests.length === 0) rateLimitMap.delete(k);
+    }
+  }
+  
+  next();
+}
 
 // Basic security and parsing
-app.use(express.json());
-app.use(cors());
+app.use(express.json({ limit: '10mb' })); // Limit JSON payload size
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// CORS configuration - more secure for production
+const allowedOrigins = process.env.ALLOWED_ORIGINS 
+  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+  : NODE_ENV === 'production' 
+    ? [] // Must be set in production
+    : null; // null means allow all in development
+
+app.use(cors({
+  origin: function (origin, callback) {
+    // Allow requests with no origin (mobile apps, Postman, VPN, etc.)
+    if (!origin) return callback(null, true);
+    
+    // In development, allow all origins (for VPN access, mobile testing, etc.)
+    if (allowedOrigins === null) {
+      return callback(null, true);
+    }
+    
+    // In production, check allowed list
+    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.warn(`[CORS] Blocked origin: ${origin}`);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
+}));
+
+// Security headers
+app.use((req, res, next) => {
+  // Remove X-Powered-By header
+  res.removeHeader('X-Powered-By');
+  
+  // Security headers
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  
+  // Content Security Policy
+  // Allow Font Awesome from CDN (cdnjs.cloudflare.com) and their font files
+  const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https:; font-src 'self' data: https://cdnjs.cloudflare.com https://use.fontawesome.com; connect-src 'self'; frame-ancestors 'none';";
+  res.setHeader('Content-Security-Policy', csp);
+  
+  // Only set HSTS in production with HTTPS
+  if (NODE_ENV === 'production' && req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  
+  next();
+});
+
+// Apply rate limiting
+app.use(rateLimitMiddleware);
 
 // Serve static frontend
 app.use(express.static(path.join(__dirname, '../public')));
@@ -91,34 +222,321 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// Admin login route
-app.post('/api/admin/login', (req, res) => {
+// Track failed login attempts per IP
+const failedLoginAttempts = new Map(); // ip -> [{ timestamp, username }, ...]
+const FAILED_LOGIN_RETENTION = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_FAILED_ATTEMPTS = 5; // Lock after 5 failed attempts
+const IP_LOCKOUT_DURATION = 10 * 60 * 1000; // 10 minutes
+const lockedIPs = new Map(); // ip -> { lockedUntil: timestamp, attempts: count }
+
+function recordFailedLogin(ip, username) {
+  const now = Date.now();
+  
+  // Clean up old entries for this IP
+  if (!failedLoginAttempts.has(ip)) {
+    failedLoginAttempts.set(ip, []);
+  }
+  const attempts = failedLoginAttempts.get(ip);
+  
+  // Remove attempts older than retention period
+  const recentAttempts = attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION);
+  recentAttempts.push({ timestamp: now, username });
+  failedLoginAttempts.set(ip, recentAttempts);
+  
+  // Check if we've reached the threshold
+  if (recentAttempts.length >= MAX_FAILED_ATTEMPTS) {
+    // Lock this IP for 10 minutes
+    lockedIPs.set(ip, { 
+      lockedUntil: now + IP_LOCKOUT_DURATION, 
+      attempts: recentAttempts.length 
+    });
+    
+    // Send alert to super admin only when threshold is reached
+    sendSuperAdminAlert('failed_login', { 
+      ip, 
+      username, 
+      timestamp: new Date(now).toISOString(),
+      attemptCount: recentAttempts.length,
+      locked: true
+    });
+  }
+  
+  // Clean up old locked IPs
+  for (const [lockedIp, lockData] of lockedIPs.entries()) {
+    if (now > lockData.lockedUntil) {
+      lockedIPs.delete(lockedIp);
+    }
+  }
+}
+
+function isIPLocked(ip) {
+  const lockData = lockedIPs.get(ip);
+  if (!lockData) return false;
+  
+  const now = Date.now();
+  if (now > lockData.lockedUntil) {
+    lockedIPs.delete(ip);
+    return false;
+  }
+  
+  return true;
+}
+
+function getFailedLoginCount() {
+  const now = Date.now();
+  let total = 0;
+  for (const attempts of failedLoginAttempts.values()) {
+    total += attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION).length;
+  }
+  return total;
+}
+
+function getFailedLoginCountForIP(ip) {
+  if (!failedLoginAttempts.has(ip)) return 0;
+  const now = Date.now();
+  const attempts = failedLoginAttempts.get(ip);
+  return attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION).length;
+}
+
+function getRemainingLockTime(ip) {
+  const lockData = lockedIPs.get(ip);
+  if (!lockData) return 0;
+  const now = Date.now();
+  if (now > lockData.lockedUntil) {
+    lockedIPs.delete(ip);
+    return 0;
+  }
+  return Math.ceil((lockData.lockedUntil - now) / (60 * 1000)); // Return minutes
+}
+
+// Send Super Admin alert via Telegram
+async function sendSuperAdminAlert(type, data) {
+  try {
+    ensureDB();
+    const botToken = CONFIG.SUPERADMIN.BOT_TOKEN;
+    const chatId = getSetting('superadmin_chat_id') || CONFIG.SUPERADMIN.CHAT_ID || '';
+    
+    if (!botToken || !chatId) {
+      return; // Silently skip if not configured
+    }
+    
+    const telegramApiUrl = `https://api.telegram.org/bot${botToken}`;
+    let message = '';
+    let disableNotification = false; // Default: show notification
+    
+    if (type === 'failed_login') {
+      message = `🚨 <b>Multiple Failed Login Attempts</b>\n\n`;
+      message += `Username: ${data.username || 'unknown'}\n`;
+      message += `IP: ${data.ip || 'unknown'}\n`;
+      message += `Failed Attempts: ${data.attemptCount || 0}\n`;
+      if (data.locked) {
+        message += `⚠️ IP has been locked for 10 minutes\n`;
+      }
+      message += `Time: ${data.timestamp || new Date().toISOString()}\n`;
+      disableNotification = false; // Alert for security issues
+    } else if (type === 'successful_login') {
+      message = `✅ <b>Successful Admin Login</b>\n\n`;
+      message += `Username: ${data.username || 'unknown'}\n`;
+      message += `IP: ${data.ip || 'unknown'}\n`;
+      message += `Time: ${data.timestamp || new Date().toISOString()}\n`;
+      disableNotification = true; // Muted for successful logins
+    }
+    // Health check messages disabled - removed as per requirements
+    
+    if (message) {
+      await fetch(`${telegramApiUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: message,
+          parse_mode: 'HTML',
+          disable_notification: disableNotification, // Muted for successful logins
+        }),
+      });
+    }
+  } catch (e) {
+    console.warn('[SuperAdmin] Failed to send alert:', e.message);
+  }
+}
+
+// Store 2FA sessions: sessionId -> { code, expiresAt, messageId, username, action }
+const TWO_FA_SESSIONS = new Map();
+const TWO_FA_CODE_TTL = 5 * 60 * 1000; // 5 minutes
+const TWO_FA_CODE_LENGTH = 6;
+
+function generate2FACode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+// Admin login route - Step 1: Verify credentials and send 2FA code
+app.post('/api/admin/login', async (req, res) => {
   try {
     const { username, password } = req.body || {};
-    if (username === ADMIN_USER && password === ADMIN_PASS) {
-      const token = newSessionToken();
-      return res.json({ ok: true, token, expiresIn: SESSION_TTL_MS });
+    const ip = req.ip || req.connection.remoteAddress || 'unknown';
+    
+    // Check if IP is locked (before processing login)
+    if (isIPLocked(ip)) {
+      const remainingMinutes = getRemainingLockTime(ip);
+      return res.status(429).json({ 
+        error: `Too many failed login attempts. IP locked for ${remainingMinutes} more minute(s). Please try again later.` 
+      });
     }
-    return res.status(401).json({ error: 'Invalid credentials' });
+    
+    // Verify credentials
+    if (username !== ADMIN_USER || password !== ADMIN_PASS) {
+      // Record failed attempt first
+      recordFailedLogin(ip, username || 'unknown');
+      
+      // Check if IP is now locked (after recording the attempt)
+      if (isIPLocked(ip)) {
+        const remainingMinutes = getRemainingLockTime(ip);
+        return res.status(429).json({ 
+          error: `Too many failed login attempts. IP locked for ${remainingMinutes} more minute(s). Please try again later.` 
+        });
+      }
+      
+      // If not locked yet, show remaining attempts
+      const attemptCount = getFailedLoginCountForIP(ip);
+      const remainingAttempts = MAX_FAILED_ATTEMPTS - attemptCount;
+      return res.status(401).json({ 
+        error: `Invalid credentials. ${remainingAttempts > 0 ? remainingAttempts + ' attempt(s) remaining before IP lockout.' : 'IP has been locked.'}` 
+      });
+    }
+    
+    // Check if Telegram is configured for 2FA
+    const { botToken, chatId } = getTelegramCredentials();
+    if (!botToken || !chatId) {
+      // Fallback: allow login without 2FA if Telegram not configured
+      const token = newSessionToken();
+      // Send muted notification for successful login
+      sendSuperAdminAlert('successful_login', { 
+        username, 
+        ip, 
+        timestamp: new Date().toISOString() 
+      });
+      return res.json({ ok: true, token, expiresIn: SESSION_TTL_MS, requires2FA: false });
+    }
+    
+    // Generate 2FA code and session
+    const code = generate2FACode();
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    const expiresAt = Date.now() + TWO_FA_CODE_TTL;
+    
+    // Send 2FA code via Telegram
+    const messageText = `🔐 Admin Login Verification Code\n\nYour code is: <b>${code}</b>\n\nThis code expires in 5 minutes.`;
+    const messageId = await sendTelegramText(messageText);
+    
+    // Store session
+    TWO_FA_SESSIONS.set(sessionId, {
+      code,
+      expiresAt,
+      messageId,
+      username,
+      ip
+    });
+    
+    // Clean up expired sessions
+    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
+      if (data.expiresAt < Date.now()) {
+        TWO_FA_SESSIONS.delete(sid);
+      }
+    }
+    
+    return res.json({
+      ok: true,
+      requires2FA: true,
+      sessionId,
+      message: 'Verification code sent to your Telegram'
+    });
   } catch (e) {
+    console.error('[Login Error]', e);
     res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+// Admin login route - Step 2: Verify 2FA code
+app.post('/api/admin/login/verify-2fa', async (req, res) => {
+  try {
+    const { sessionId, code } = req.body || {};
+    
+    if (!sessionId || !code) {
+      return res.status(400).json({ error: 'Session ID and code required' });
+    }
+    
+    const session = TWO_FA_SESSIONS.get(sessionId);
+    if (!session) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    
+    // Check expiration
+    if (session.expiresAt < Date.now()) {
+      TWO_FA_SESSIONS.delete(sessionId);
+      return res.status(401).json({ error: 'Verification code expired' });
+    }
+    
+    // Verify code
+    if (session.code !== String(code).trim()) {
+      return res.status(401).json({ error: 'Invalid verification code' });
+    }
+    
+    // Code verified - create session token
+    const token = newSessionToken();
+    
+    // Delete Telegram message with 2FA code
+    if (session.messageId) {
+      try {
+        await deleteTelegramMessage(session.messageId);
+      } catch (e) {
+        console.warn('[2FA] Failed to delete Telegram message:', e.message);
+      }
+    }
+    
+    // Send muted notification for successful login
+    sendSuperAdminAlert('successful_login', { 
+      username: session.username, 
+      ip: session.ip, 
+      timestamp: new Date().toISOString() 
+    });
+    
+    // Clean up 2FA session
+    TWO_FA_SESSIONS.delete(sessionId);
+    
+    return res.json({
+      ok: true,
+      token,
+      expiresIn: SESSION_TTL_MS
+    });
+  } catch (e) {
+    console.error('[2FA Verification Error]', e);
+    res.status(500).json({ error: 'Verification failed' });
   }
 });
 
 // Healthcheck
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, time: new Date().toISOString() });
+  res.json({ 
+    ok: true, 
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: NODE_ENV 
+  });
 });
 
-// Public config for frontend (allow DB override for price label)
+// Trust proxy (important for rate limiting and security headers behind reverse proxy)
+app.set('trust proxy', 1);
+
+// Public config for frontend (allow DB override for price label and banner)
 app.get('/api/public-config', (req, res) => {
   try {
     ensureDB();
     const override = getSetting('price_label');
     const priceLabel = override || CONFIG.PRICE_LABEL;
-    res.json({ priceLabel, slotMinutes: CONFIG.SLOT_MINUTES, timezone: CONFIG.TIMEZONE });
+    // Get banner URL from settings, fallback to default if not set
+    const siteBannerUrl = getSetting('site_banner_url') || '/banner.jpg'; // Default fallback matches CSS
+    res.json({ priceLabel, slotMinutes: CONFIG.SLOT_MINUTES, timezone: CONFIG.TIMEZONE, siteBannerUrl });
   } catch (e) {
-    res.json({ priceLabel: CONFIG.PRICE_LABEL, slotMinutes: CONFIG.SLOT_MINUTES, timezone: CONFIG.TIMEZONE });
+    res.json({ priceLabel: CONFIG.PRICE_LABEL, slotMinutes: CONFIG.SLOT_MINUTES, timezone: CONFIG.TIMEZONE, siteBannerUrl: '/banner.jpg' });
   }
 });
 
@@ -143,14 +561,25 @@ app.get('/api/availability', async (req, res) => {
       slots.push({ startISO: t.toISOString(), endISO: end.toISOString(), label: `${h}:${m}` });
     }
 
-    // Filter out past slots (today) and enforce max capacity (8 bookings per slot)
+    // Filter out past slots (today) and enforce max capacity
     ensureDB();
     const countsMap = countsByTimeForDate(date); // Map<time, cnt>
+    const maxPerSlot = parseInt(getSetting('max_per_slot') || '8', 10);
+    const maxPer3Hours = parseInt(getSetting('max_per_3hours') || '999', 10); // Default to high number if not set
+    
     const now = new Date();
     const todayStr = new Date().toISOString().slice(0, 10);
     const filtered = slots.filter(s => {
       const cnt = countsMap.get(s.label) || 0;
-      if (cnt >= 8) return false;
+      // Check per-slot limit
+      if (cnt >= maxPerSlot) return false;
+      
+      // Check 3-hour window limit
+      if (maxPer3Hours < 999) {
+        const windowCount = countBookingsIn3HourWindow(date, s.label);
+        if (windowCount >= maxPer3Hours) return false;
+      }
+      
       if (date === todayStr) {
         const start = new Date(s.startISO);
         if (start < now) return false;
@@ -160,8 +589,7 @@ app.get('/api/availability', async (req, res) => {
 
     res.json({ date, slots: filtered });
   } catch (err) {
-    console.error('Availability error:', err);
-    res.status(500).json({ error: 'Failed to fetch availability' });
+    safeErrorResponse(res, 500, 'Failed to fetch availability', err);
   }
 });
 
@@ -169,8 +597,21 @@ app.get('/api/availability', async (req, res) => {
 app.post('/api/book', async (req, res) => {
   try {
     const { name, phone, date, time, pickup, dropoff, notes, flightNumber, source } = req.body || {};
+    
+    // Input validation
     if (!name || !phone || !date || !time || !pickup || !dropoff) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+    
+    // Sanitize inputs (basic)
+    const sanitizedName = String(name).trim().substring(0, 100);
+    const sanitizedPickup = String(pickup).trim().substring(0, 200);
+    const sanitizedDropoff = String(dropoff).trim().substring(0, 200);
+    const sanitizedNotes = notes ? String(notes).trim().substring(0, 500) : null;
+    const sanitizedFlight = flightNumber ? String(flightNumber).trim().substring(0, 20) : null;
+    
+    if (!sanitizedName || !sanitizedPickup || !sanitizedDropoff) {
+      return res.status(400).json({ error: 'Invalid input data' });
     }
 
     // Basic E.164 validation for phone number
@@ -179,8 +620,8 @@ app.post('/api/book', async (req, res) => {
       return res.status(400).json({ error: 'Invalid phone number format. Use international format like +3556xxxxxxx' });
     }
 
-    const involvesAirport = String(pickup).toLowerCase().includes('airport') || String(dropoff).toLowerCase().includes('airport');
-    if (involvesAirport && !flightNumber) {
+    const involvesAirport = sanitizedPickup.toLowerCase().includes('airport') || sanitizedDropoff.toLowerCase().includes('airport');
+    if (involvesAirport && !sanitizedFlight) {
       return res.status(400).json({ error: 'Flight number is required for airport rides' });
     }
 
@@ -190,22 +631,33 @@ app.post('/api/book', async (req, res) => {
     const start = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), hh, mm));
     const end = new Date(start.getTime() + CONFIG.SLOT_MINUTES * 60000);
 
-    // Enforce max capacity per slot (8)
+    // Enforce max capacity per slot and 3-hour window
     ensureDB();
+    const maxPerSlot = parseInt(getSetting('max_per_slot') || '8', 10);
+    const maxPer3Hours = parseInt(getSetting('max_per_3hours') || '999', 10);
+    
     const currentCount = countBookingsForSlot(date, time);
-    if (currentCount >= 8) {
-      return res.status(409).json({ error: 'Selected time is fully booked. Please choose another time.' });
+    if (currentCount >= maxPerSlot) {
+      return res.status(409).json({ error: `Selected time is fully booked (max ${maxPerSlot} per time slot). Please choose another time.` });
+    }
+    
+    // Check 3-hour window limit
+    if (maxPer3Hours < 999) {
+      const windowCount = countBookingsIn3HourWindow(date, time);
+      if (windowCount >= maxPer3Hours) {
+        return res.status(409).json({ error: `Maximum bookings reached for this 3-hour window (max ${maxPer3Hours}). Please choose another time.` });
+      }
     }
 
     // Save locally first
     const cancelToken = crypto.randomBytes(16).toString('hex');
     const bookingRow = {
-      name,
+      name: sanitizedName,
       phone,
-      pickup,
-      dropoff,
-      notes: notes || null,
-      flightNumber: flightNumber || null,
+      pickup: sanitizedPickup,
+      dropoff: sanitizedDropoff,
+      notes: sanitizedNotes,
+      flightNumber: sanitizedFlight,
       date,
       time,
       startISO: start.toISOString(),
@@ -218,7 +670,7 @@ app.post('/api/book', async (req, res) => {
     const justCreated = getBookingById(id);
     const orderId = justCreated?.orderId || null;
 
-    // Try to create Google Calendar event; if it works, update DB record
+    // Try to create calendar event; if it works, update DB record
     let eventId = null;
     let htmlLink = null;
     try {
@@ -227,13 +679,24 @@ app.post('/api/book', async (req, res) => {
       htmlLink = result.htmlLink || null;
       if (eventId || htmlLink) updateBookingEvent(id, { eventId, htmlLink });
     } catch (e) {
-      console.warn('Calendar create failed; booking saved locally only:', e.message || e);
+      console.warn('Calendar event creation failed; booking saved locally:', e.message || e);
+    }
+
+    // Send Telegram notification for new booking
+    try {
+      await sendTelegramNotification({
+        type: 'new_booking',
+        booking: justCreated,
+        orderId,
+        eventId,
+      });
+    } catch (e) {
+      console.warn('Telegram notification failed:', e.message || e);
     }
 
     res.json({ ok: true, id, orderId, eventId, htmlLink, cancelToken });
   } catch (err) {
-    console.error('Booking error:', err);
-    res.status(500).json({ error: 'Failed to create booking' });
+    safeErrorResponse(res, 500, 'Failed to create booking', err);
   }
 });
 
@@ -254,16 +717,28 @@ app.post('/api/cancel', async (req, res) => {
       try {
         await deleteCalendarEvent(booking.eventId);
       } catch (e) {
-        console.warn('Calendar delete failed (continuing with local cancel):', e.message || e);
+        console.warn('Calendar event deletion failed (continuing with local cancel):', e.message || e);
       }
     }
 
     const success = cancelBooking(id);
     if (!success) return res.status(409).json({ error: 'Could not cancel (maybe already cancelled)' });
+
+    // Send Telegram notification for cancelled booking
+    try {
+      await sendTelegramNotification({
+        type: 'cancelled',
+        booking: { ...booking, status: 'cancelled' },
+        orderId: booking.orderId,
+        reservationNumber: booking.reservationNumber,
+      });
+    } catch (e) {
+      console.warn('Telegram notification failed:', e.message || e);
+    }
+
     res.json({ ok: true });
   } catch (err) {
-    console.error('Cancel error:', err);
-    res.status(500).json({ error: 'Failed to cancel booking' });
+    safeErrorResponse(res, 500, 'Failed to cancel booking', err);
   }
 });
 
@@ -277,13 +752,16 @@ app.get('/api/hotels/:slug', (req, res) => {
     const { id, slug: s, displayName, bannerUrl, priceLabel, active } = row;
     res.json({ ok: true, hotel: { slug: s, displayName, bannerUrl, priceLabel, active } });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load hotel' });
+    safeErrorResponse(res, 500, 'Failed to load hotel', e);
   }
 });
 
 // Admin Hotels CRUD (protected)
 const uploadDir = path.join(__dirname, '../public/images/hotels');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+// Main site banner upload directory
+const bannerDir = path.join(__dirname, '../public/images');
+if (!fs.existsSync(bannerDir)) fs.mkdirSync(bannerDir, { recursive: true });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }); // 5MB limit
 
 function validateSlug(slug){ return /^[a-z0-9-]+$/.test(slug); }
@@ -295,7 +773,7 @@ app.get('/api/admin/hotels', requireAdmin, (req, res) => {
     const rows = listHotels({ activeOnly });
     res.json({ ok: true, hotels: rows });
   } catch(e){
-    res.status(500).json({ error: 'Failed to list hotels' });
+    safeErrorResponse(res, 500, 'Failed to list hotels', e);
   }
 });
 
@@ -311,7 +789,7 @@ app.post('/api/admin/hotels', requireAdmin, (req, res) => {
     const id = insertHotel({ slug: norm, displayName, bannerUrl, priceLabel, active: active ? 1 : 0 });
     res.json({ ok: true, id });
   } catch(e){
-    res.status(500).json({ error: 'Failed to create hotel' });
+    safeErrorResponse(res, 500, 'Failed to create hotel', e);
   }
 });
 
@@ -325,7 +803,7 @@ app.put('/api/admin/hotels/:id', requireAdmin, (req, res) => {
     if (!ok) return res.status(404).json({ error: 'Hotel not found' });
     res.json({ ok: true });
   } catch(e){
-    res.status(500).json({ error: 'Failed to update hotel' });
+    safeErrorResponse(res, 500, 'Failed to update hotel', e);
   }
 });
 
@@ -337,9 +815,50 @@ app.delete('/api/admin/hotels/:id', requireAdmin, (req, res) => {
     if (!ok) return res.status(404).json({ error: 'Hotel not found' });
     res.json({ ok: true });
   } catch(e){
-    res.status(500).json({ error: 'Failed to delete hotel' });
+    safeErrorResponse(res, 500, 'Failed to delete hotel', e);
   }
 });
+
+// Validate image file by checking MIME type and magic bytes (file signature)
+function validateImageFile(file) {
+  if (!file || !file.buffer) {
+    return { valid: false, error: 'No file provided' };
+  }
+  
+  // Allowed MIME types
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (!allowedMimes.includes(file.mimetype)) {
+    return { valid: false, error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' };
+  }
+  
+  // Check magic bytes (file signature) to verify actual file type
+  const buffer = file.buffer;
+  if (buffer.length < 4) {
+    return { valid: false, error: 'File too small or corrupted' };
+  }
+  
+  // JPEG: FF D8 FF
+  const isJPEG = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
+  // PNG: 89 50 4E 47
+  const isPNG = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
+  // WebP: Check for "RIFF" at start and "WEBP" at offset 8
+  const isWebP = buffer.length >= 12 && 
+    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50;
+  
+  if (!isJPEG && !isPNG && !isWebP) {
+    return { valid: false, error: 'File content does not match declared type. Only valid image files are allowed.' };
+  }
+  
+  // Verify MIME type matches file signature
+  if ((isJPEG && !file.mimetype.includes('jpeg') && !file.mimetype.includes('jpg')) ||
+      (isPNG && !file.mimetype.includes('png')) ||
+      (isWebP && !file.mimetype.includes('webp'))) {
+    return { valid: false, error: 'File MIME type does not match actual file content.' };
+  }
+  
+  return { valid: true };
+}
 
 app.post('/api/admin/hotels/:id/banner', requireAdmin, upload.single('banner'), (req, res) => {
   try{
@@ -348,15 +867,38 @@ app.post('/api/admin/hotels/:id/banner', requireAdmin, upload.single('banner'), 
     const hotel = listHotels().find(h => h.id === id);
     if (!hotel) return res.status(404).json({ error: 'Hotel not found' });
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    
+    // Validate file
+    const validation = validateImageFile(req.file);
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.error });
+    }
+    
     const slug = hotel.slug;
+    // Sanitize slug to prevent path traversal (should already be validated, but double-check)
+    if (!validateSlug(slug)) {
+      return res.status(400).json({ error: 'Invalid hotel slug' });
+    }
+    
     const filePath = path.join(uploadDir, `${slug}.jpg`);
-    fs.writeFileSync(filePath, req.file.buffer);
+    // Ensure we're writing to the intended directory (prevent path traversal)
+    const resolvedPath = path.resolve(filePath);
+    const resolvedDir = path.resolve(uploadDir);
+    if (!resolvedPath.startsWith(resolvedDir)) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
+    
+    fs.writeFileSync(resolvedPath, req.file.buffer);
     const publicUrl = `/images/hotels/${slug}.jpg`;
     updateHotel(id, { bannerUrl: publicUrl });
     res.json({ ok: true, bannerUrl: publicUrl });
   } catch(e){
     console.error('Banner upload failed', e);
-    res.status(500).json({ error: 'Failed to upload banner' });
+    // Don't expose internal error details in production
+    const errorMsg = NODE_ENV === 'production' 
+      ? 'Failed to upload banner' 
+      : `Failed to upload banner: ${e.message}`;
+    res.status(500).json({ error: errorMsg });
   }
 });
 
@@ -364,11 +906,25 @@ app.post('/api/admin/hotels/:id/banner', requireAdmin, upload.single('banner'), 
 app.get('/api/admin/bookings', requireAdmin, (req, res) => {
   try {
     ensureDB();
-    const { from, to } = req.query;
+    const { from, to, past } = req.query;
     const today = new Date().toISOString().slice(0,10);
+
+    // If requesting past bookings, show completed ones from last 30 days
+    if (past === 'true') {
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
+      const fromPast = thirtyDaysAgo.toISOString().slice(0,10);
+      const rows = listBookingsInRange(fromPast, today, true);
+      
+      // Filter to show only completed bookings for past view
+      const completedRows = rows.filter(b => b.status === 'completed');
+      return res.json({ ok: true, from: fromPast, to: today, bookings: completedRows });
+    }
+
+    // Regular booking list (active ones)
     const fromDate = from || today;
     const toDate = to || today;
-    const rows = listBookingsInRange(fromDate, toDate);
+    const rows = listBookingsInRange(fromDate, toDate, false);
     res.json({ ok: true, from: fromDate, to: toDate, bookings: rows });
   } catch (e) {
     console.error('Admin list bookings error', e);
@@ -376,7 +932,7 @@ app.get('/api/admin/bookings', requireAdmin, (req, res) => {
   }
 });
 
-app.patch('/api/admin/bookings/:id/assign', requireAdmin, (req, res) => {
+app.patch('/api/admin/bookings/:id/assign', requireAdmin, async (req, res) => {
   try {
     ensureDB();
     const id = parseInt(req.params.id, 10);
@@ -384,14 +940,35 @@ app.patch('/api/admin/bookings/:id/assign', requireAdmin, (req, res) => {
     const did = (driverId === null || driverId === undefined || driverId === '') ? null : parseInt(driverId, 10);
     const ok = assignDriver(id, did);
     if (!ok) return res.status(400).json({ error: 'Invalid driver or booking' });
-    res.json({ ok: true });
+    
+    // Get updated booking with driver info
+    const booking = getBookingById(id);
+    if (booking && did) {
+      const driver = listDrivers().find(d => d.id === did);
+      const bookingWithDriver = { ...booking, driverName: driver?.name || null };
+      
+      // Send Telegram notification when driver is assigned
+      try {
+        await sendTelegramNotification({
+          type: 'driver_assigned',
+          booking: bookingWithDriver,
+          orderId: booking.orderId,
+          reservationNumber: booking.reservationNumber,
+          driverName: driver?.name,
+        });
+      } catch (e) {
+        console.warn('Telegram notification failed:', e.message || e);
+      }
+    }
+    
+    res.json({ ok: true, orderId: booking?.orderId || null });
   } catch (e) {
     console.error('Admin assign error', e);
     res.status(500).json({ error: 'Failed to assign driver' });
   }
 });
 
-// Confirm booking: generate reservation number and tag calendar
+// Confirm booking: generate reservation number
 app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
   try {
     ensureDB();
@@ -400,7 +977,16 @@ app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (booking.status === 'cancelled') return res.status(400).json({ error: 'Cannot confirm a cancelled booking' });
     if (booking.reservationNumber) {
-      return res.json({ ok: true, reservationNumber: booking.reservationNumber, alreadyConfirmed: true });
+      return res.json({ ok: true, reservationNumber: booking.reservationNumber, orderId: booking.orderId, alreadyConfirmed: true });
+    }
+
+    // Ensure orderId exists (generate sequentially if missing)
+    let orderId = booking.orderId;
+    if (!orderId) {
+      orderId = nextOrderId();
+      const now = new Date().toISOString();
+      const db = ensureDB();
+      db.prepare(`UPDATE bookings SET orderId=@orderId, updatedAt=@now WHERE id=@id`).run({ id, orderId, now });
     }
 
     // Generate unique reservation number: R-YYMMDD-XXXX (base36)
@@ -421,9 +1007,22 @@ app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
     const saved = setBookingConfirmed(id, code);
     if (!saved) return res.status(409).json({ error: 'Could not confirm booking' });
 
-    // Update calendar event with tag (best effort)
+    // Update booking with reservation tag (best effort)
     if (booking.eventId) {
       try { await tagEventWithReservation(booking.eventId, code); } catch {}
+    }
+
+    // Send Telegram notification for confirmed booking
+    try {
+      const updatedBooking = getBookingById(id);
+      await sendTelegramNotification({
+        type: 'confirmed',
+        booking: updatedBooking,
+        orderId: updatedBooking?.orderId,
+        reservationNumber: code,
+      });
+    } catch (e) {
+      console.warn('Telegram notification failed:', e.message || e);
     }
 
     res.json({ ok: true, reservationNumber: code });
@@ -433,17 +1032,67 @@ app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
   }
 });
 
-app.patch('/api/admin/bookings/:id/status', requireAdmin, (req, res) => {
+app.patch('/api/admin/bookings/:id/status', requireAdmin, async (req, res) => {
   try {
     ensureDB();
     const id = parseInt(req.params.id, 10);
     const { status } = req.body || {};
     const ok = updateBookingStatus(id, status);
     if (!ok) return res.status(400).json({ error: 'Invalid status or booking' });
+
+    // Send Telegram notification for status change
+    try {
+      const booking = getBookingById(id);
+      if (booking) {
+        await sendTelegramNotification({
+          type: 'status_changed',
+          booking: { ...booking, status },
+          orderId: booking.orderId,
+          reservationNumber: booking.reservationNumber,
+        });
+      }
+    } catch (e) {
+      console.warn('Telegram notification failed:', e.message || e);
+    }
+
     res.json({ ok: true });
   } catch (e) {
     console.error('Admin status error', e);
     res.status(500).json({ error: 'Failed to update status' });
+  }
+});
+
+// Delete booking permanently
+app.delete('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
+  try {
+    ensureDB();
+    const id = parseInt(req.params.id, 10);
+    const booking = getBookingById(id);
+    
+    if (!booking) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    
+    // Delete from database
+    const result = deleteBooking(id);
+    
+    if (!result.success) {
+      return res.status(500).json({ error: 'Failed to delete booking' });
+    }
+    
+    // Try to delete calendar event if eventId exists
+    if (result.eventId) {
+      try {
+        await deleteCalendarEvent(result.eventId);
+      } catch (e) {
+        console.warn('[Delete] Failed to delete calendar event:', e.message || e);
+      }
+    }
+    
+    res.json({ ok: true, message: 'Booking deleted permanently' });
+  } catch (e) {
+    console.error('Delete booking error', e);
+    res.status(500).json({ error: 'Failed to delete booking' });
   }
 });
 
@@ -452,22 +1101,406 @@ app.get('/api/admin/settings', requireAdmin, (req, res) => {
   try {
     ensureDB();
     const priceLabel = getSetting('price_label') || CONFIG.PRICE_LABEL;
-    res.json({ ok: true, settings: { priceLabel } });
+    // Telegram bot token is now in env, only return chat ID
+    const telegramChatId = getSetting('telegram_chat_id') || CONFIG.TELEGRAM.CHAT_ID || '';
+    const maxPerSlot = getSetting('max_per_slot') || '8';
+    const maxPer3Hours = getSetting('max_per_3hours') || '';
+    const siteBannerUrl = getSetting('site_banner_url') || '';
+    res.json({ ok: true, settings: { priceLabel, telegramChatId, maxPerSlot, maxPer3Hours, siteBannerUrl } });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load settings' });
+    safeErrorResponse(res, 500, 'Failed to load settings', e);
   }
 });
 
 app.patch('/api/admin/settings', requireAdmin, (req, res) => {
   try {
     ensureDB();
-    const { priceLabel } = req.body || {};
+    const { priceLabel, telegramChatId, maxPerSlot, maxPer3Hours, siteBannerUrl } = req.body || {};
     if (priceLabel != null) setSetting('price_label', String(priceLabel));
+    // Telegram bot token is now in env, only save chat ID
+    if (telegramChatId != null) setSetting('telegram_chat_id', String(telegramChatId));
+    if (maxPerSlot != null) {
+      const val = parseInt(String(maxPerSlot), 10);
+      if (val > 0) setSetting('max_per_slot', String(val));
+    }
+    if (maxPer3Hours != null) {
+      const val = String(maxPer3Hours).trim();
+      if (val === '' || val === '0') {
+        // Remove setting to disable 3-hour limit
+        ensureDB();
+        const db = initDB();
+        db.prepare('DELETE FROM settings WHERE key = ?').run('max_per_3hours');
+      } else {
+        const numVal = parseInt(val, 10);
+        if (numVal > 0) setSetting('max_per_3hours', String(numVal));
+      }
+    }
+    if (siteBannerUrl != null) setSetting('site_banner_url', String(siteBannerUrl));
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to save settings' });
+    safeErrorResponse(res, 500, 'Failed to save settings', e);
   }
 });
+
+// Upload main site banner
+app.post('/api/admin/settings/banner', requireAdmin, upload.single('banner'), (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    
+    // Validate file
+    const validation = validateImageFile(req.file);
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.error });
+    }
+    
+    // Save banner as banner.jpg in public root (to match CSS default)
+    // Also save to images directory for organization
+    const bannerPublicPath = path.join(__dirname, '../public/banner.jpg');
+    const bannerImagesPath = path.join(bannerDir, 'banner.jpg');
+    
+    // Save to both locations for compatibility
+    fs.writeFileSync(bannerPublicPath, req.file.buffer);
+    fs.writeFileSync(bannerImagesPath, req.file.buffer);
+    
+    const publicUrl = '/banner.jpg'; // Match CSS default
+    
+    // Save URL to settings
+    ensureDB();
+    setSetting('site_banner_url', publicUrl);
+    
+    res.json({ ok: true, bannerUrl: publicUrl });
+  } catch (e) {
+    console.error('Banner upload failed', e);
+    const errorMsg = NODE_ENV === 'production' 
+      ? 'Failed to upload banner' 
+      : `Failed to upload banner: ${e.message}`;
+    res.status(500).json({ error: errorMsg });
+  }
+});
+
+// Super Admin endpoints
+app.get('/api/admin/superadmin', requireAdmin, (req, res) => {
+  try {
+    ensureDB();
+    // Bot token is now in env, only return chat ID
+    const chatId = getSetting('superadmin_chat_id') || CONFIG.SUPERADMIN.CHAT_ID || '';
+    res.json({ ok: true, settings: { chatId } });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load superadmin settings' });
+  }
+});
+
+// Request 2FA for Super Admin access
+app.post('/api/admin/superadmin/request-2fa', requireAdmin, async (req, res) => {
+  try {
+    ensureDB();
+    const botToken = CONFIG.SUPERADMIN.BOT_TOKEN;
+    const chatId = getSetting('superadmin_chat_id') || CONFIG.SUPERADMIN.CHAT_ID || '';
+    
+    if (!botToken || !chatId) {
+      return res.status(400).json({ error: 'Super Admin Telegram bot must be configured for 2FA' });
+    }
+    
+    // Generate 2FA code and session
+    const code = generate2FACode();
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    const expiresAt = Date.now() + TWO_FA_CODE_TTL;
+    
+    // Send 2FA code via Super Admin Telegram bot
+    const telegramApiUrl = `https://api.telegram.org/bot${botToken}`;
+    const messageText = `🔐 <b>Super Admin Access Request</b>\n\nYour verification code is: <b>${code}</b>\n\nThis code expires in 5 minutes.\n\nIP: ${req.ip || req.connection.remoteAddress || 'unknown'}`;
+    
+    let messageId = null;
+    try {
+      const response = await fetch(`${telegramApiUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: messageText,
+          parse_mode: 'HTML',
+        }),
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        messageId = data.result?.message_id || null;
+      }
+    } catch (e) {
+      console.warn('[Super Admin 2FA] Failed to send Telegram message:', e.message);
+      return res.status(500).json({ error: 'Failed to send verification code' });
+    }
+    
+    // Store session
+    TWO_FA_SESSIONS.set(sessionId, {
+      code,
+      expiresAt,
+      messageId,
+      action: 'superadmin_access',
+      ip: req.ip || req.connection.remoteAddress || 'unknown'
+    });
+    
+    // Clean up expired sessions
+    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
+      if (data.expiresAt < Date.now()) {
+        TWO_FA_SESSIONS.delete(sid);
+      }
+    }
+    
+    return res.json({
+      ok: true,
+      requires2FA: true,
+      sessionId,
+      message: 'Verification code sent to your Super Admin Telegram'
+    });
+  } catch (e) {
+    console.error('[Super Admin 2FA Request Error]', e);
+    res.status(500).json({ error: 'Failed to send verification code' });
+  }
+});
+
+// Verify Super Admin 2FA code
+app.post('/api/admin/superadmin/verify-2fa', requireAdmin, async (req, res) => {
+  try {
+    const { sessionId, code } = req.body || {};
+    
+    if (!sessionId || !code) {
+      return res.status(400).json({ error: 'Session ID and code required' });
+    }
+    
+    const session = TWO_FA_SESSIONS.get(sessionId);
+    if (!session) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    
+    // Check if this is for super admin access
+    if (session.action !== 'superadmin_access') {
+      return res.status(400).json({ error: 'Invalid session action' });
+    }
+    
+    // Check expiration
+    if (session.expiresAt < Date.now()) {
+      TWO_FA_SESSIONS.delete(sessionId);
+      return res.status(401).json({ error: 'Verification code expired' });
+    }
+    
+    // Verify code
+    if (session.code !== String(code).trim()) {
+      return res.status(401).json({ error: 'Invalid verification code' });
+    }
+    
+    // Code verified - delete Telegram message
+    if (session.messageId) {
+      try {
+        const botToken = CONFIG.SUPERADMIN.BOT_TOKEN;
+        const telegramApiUrl = `https://api.telegram.org/bot${botToken}`;
+        await fetch(`${telegramApiUrl}/deleteMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: getSetting('superadmin_chat_id') || CONFIG.SUPERADMIN.CHAT_ID || '',
+            message_id: session.messageId,
+          }),
+        });
+      } catch (e) {
+        console.warn('[Super Admin 2FA] Failed to delete Telegram message:', e.message);
+      }
+    }
+    
+    // Clean up 2FA session
+    TWO_FA_SESSIONS.delete(sessionId);
+    
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('[Super Admin 2FA Verification Error]', e);
+    res.status(500).json({ error: 'Verification failed' });
+  }
+});
+
+app.patch('/api/admin/superadmin', requireAdmin, (req, res) => {
+  try {
+    ensureDB();
+    // Bot token is now in env, only save chat ID
+    const { chatId } = req.body || {};
+    if (chatId != null) setSetting('superadmin_chat_id', String(chatId));
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save superadmin settings' });
+  }
+});
+
+// Super admin password is now only in env, removed from API
+
+app.post('/api/admin/superadmin/test', requireAdmin, async (req, res) => {
+  try {
+    ensureDB();
+    const botToken = CONFIG.SUPERADMIN.BOT_TOKEN;
+    const chatId = getSetting('superadmin_chat_id') || CONFIG.SUPERADMIN.CHAT_ID || '';
+    
+    if (!botToken || !chatId) {
+      return res.status(400).json({ error: 'Super Admin bot token and chat ID must be configured first' });
+    }
+    
+    const telegramApiUrl = `https://api.telegram.org/bot${botToken}`;
+    const testMessage = `🔐 <b>Super Admin Test</b>\n\nThis is a test message from your Flex Taxi.\n\nIf you receive this, your Super Admin bot is configured correctly! ✅`;
+    
+    const response = await fetch(`${telegramApiUrl}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: testMessage,
+        parse_mode: 'HTML',
+      }),
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.description || 'Failed to send test message');
+    }
+    
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message || 'Failed to send test message' });
+  }
+});
+
+// Health check endpoint for admin
+app.get('/api/admin/health', requireAdmin, (req, res) => {
+  try {
+    const uptime = process.uptime();
+    const failedLogins = getFailedLoginCount();
+    const healthy = true; // Can add more checks here
+    
+    res.json({
+      ok: true,
+      healthy,
+      uptime,
+      failedLogins,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to get health status' });
+  }
+});
+
+// Request 2FA for database clear
+app.post('/api/admin/database/clear-request', requireAdmin, async (req, res) => {
+  try {
+    const { botToken, chatId } = getTelegramCredentials();
+    if (!botToken || !chatId) {
+      return res.status(400).json({ error: 'Telegram must be configured for 2FA' });
+    }
+    
+    // Generate 2FA code and session
+    const code = generate2FACode();
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    const expiresAt = Date.now() + TWO_FA_CODE_TTL;
+    
+    // Send 2FA code via Telegram
+    const messageText = `⚠️ <b>DATABASE CLEAR REQUEST</b>\n\nYour verification code is: <b>${code}</b>\n\nThis code expires in 5 minutes.\n\n⚠️ <b>WARNING:</b> This will delete ALL data from the database!`;
+    const messageId = await sendTelegramText(messageText);
+    
+    // Store session with action type
+    TWO_FA_SESSIONS.set(sessionId, {
+      code,
+      expiresAt,
+      messageId,
+      action: 'clear_database',
+      ip: req.ip || req.connection.remoteAddress || 'unknown'
+    });
+    
+    // Clean up expired sessions
+    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
+      if (data.expiresAt < Date.now()) {
+        TWO_FA_SESSIONS.delete(sid);
+      }
+    }
+    
+    return res.json({
+      ok: true,
+      requires2FA: true,
+      sessionId,
+      message: 'Verification code sent to your Telegram'
+    });
+  } catch (e) {
+    console.error('[Clear DB Request Error]', e);
+    res.status(500).json({ error: 'Failed to send verification code' });
+  }
+});
+
+// Verify 2FA and clear database
+app.post('/api/admin/database/clear-verify', requireAdmin, async (req, res) => {
+  try {
+    const { sessionId, code } = req.body || {};
+    
+    if (!sessionId || !code) {
+      return res.status(400).json({ error: 'Session ID and code required' });
+    }
+    
+    const session = TWO_FA_SESSIONS.get(sessionId);
+    if (!session) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    
+    // Check if this is for database clear
+    if (session.action !== 'clear_database') {
+      return res.status(400).json({ error: 'Invalid session action' });
+    }
+    
+    // Check expiration
+    if (session.expiresAt < Date.now()) {
+      TWO_FA_SESSIONS.delete(sessionId);
+      return res.status(401).json({ error: 'Verification code expired' });
+    }
+    
+    // Verify code
+    if (session.code !== String(code).trim()) {
+      return res.status(401).json({ error: 'Invalid verification code' });
+    }
+    
+    // Code verified - clear database
+    ensureDB();
+    const success = clearAllData();
+    
+    if (!success) {
+      return res.status(500).json({ error: 'Failed to clear database' });
+    }
+    
+    // Delete Telegram message with 2FA code
+    if (session.messageId) {
+      try {
+        await deleteTelegramMessage(session.messageId);
+      } catch (e) {
+        console.warn('[2FA] Failed to delete Telegram message:', e.message);
+      }
+    }
+    
+    // Clean up 2FA session
+    TWO_FA_SESSIONS.delete(sessionId);
+    
+    // Send notification
+    try {
+      const { botToken, chatId } = getTelegramCredentials();
+      if (botToken && chatId) {
+        await sendTelegramText(`✅ <b>Database Cleared</b>\n\nAll data has been cleared from the database.\n\nTime: ${new Date().toISOString()}\nIP: ${session.ip}`);
+      }
+    } catch (e) {
+      console.warn('[Notification] Failed to send clear notification:', e.message);
+    }
+    
+    return res.json({
+      ok: true,
+      message: 'Database cleared successfully'
+    });
+  } catch (e) {
+    console.error('[Clear DB Verify Error]', e);
+    res.status(500).json({ error: 'Failed to clear database' });
+  }
+});
+
+// Health check disabled - no longer sending periodic messages
+// setInterval removed as per requirements
 
 app.get('/api/admin/drivers', requireAdmin, (req, res) => {
   try {
@@ -514,8 +1547,47 @@ app.patch('/api/admin/drivers/:id', requireAdmin, (req, res) => {
   }
 });
 
+// Delete driver
+app.delete('/api/admin/drivers/:id', requireAdmin, async (req, res) => {
+  try {
+    const db = ensureDB();
+    const id = parseInt(req.params.id, 10);
+    
+    // First check if driver exists
+    const driver = db.prepare('SELECT id, name FROM drivers WHERE id = ?').get(id);
+    if (!driver) {
+      return res.status(404).json({ error: 'Driver not found' });
+    }
+    
+    // Check for active bookings and get details
+    const bookings = db.prepare(`
+      SELECT id, date, time, pickup, dropoff, status 
+      FROM bookings 
+      WHERE driverId = ? AND status = 'booked'
+    `).all(id);
+    
+    if (bookings && bookings.length > 0) {
+      const details = bookings.map(b => `${b.date} ${b.time}: ${b.pickup} → ${b.dropoff}`).join('\n');
+      return res.status(409).json({ 
+        error: `Cannot delete driver "${driver.name}". They have ${bookings.length} active booking(s):\n${details}\n\nPlease reassign or complete these bookings first.`
+      });
+    }
+    
+    // Delete the driver
+    const result = db.prepare('DELETE FROM drivers WHERE id = ?').run(id);
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Driver not found' });
+    }
+    
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Admin delete driver error:', e);
+    res.status(500).json({ error: 'Failed to delete driver' });
+  }
+});
+
 // Serve admin page
-app.get('/admin', (req, res) => {
+app.get('/0/1/admin', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/admin.html'));
 });
 
@@ -524,6 +1596,42 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
+// Reminder checker - runs every 5 minutes to check for bookings 2 hours away
+async function checkAndSendReminders() {
+  try {
+    ensureDB();
+    const bookings = getBookingsNeedingReminder();
+    
+    for (const booking of bookings) {
+      try {
+        await sendReminderNotification({
+          booking,
+          orderId: booking.orderId,
+          driverName: booking.driverName,
+        });
+        markReminderSent(booking.id);
+        console.log(`[Reminder] Sent reminder for booking #${booking.id} (${booking.orderId || 'N/A'})`);
+      } catch (e) {
+        console.error(`[Reminder] Failed to send reminder for booking #${booking.id}:`, e.message || e);
+      }
+    }
+  } catch (e) {
+    console.error('[Reminder] Error checking reminders:', e.message || e);
+  }
+}
+
+// Start reminder checker - runs every 5 minutes
+setInterval(checkAndSendReminders, 5 * 60 * 1000); // 5 minutes
+// Also run immediately on startup (after a short delay to let server initialize)
+setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
+
 app.listen(PORT, () => {
-  console.log(`Taxi Shuttle Service running on http://localhost:${PORT}`);
+  console.log(`\n🚕 Flex Taxi`);
+  console.log(`   Environment: ${NODE_ENV}`);
+  console.log(`   Server running on http://localhost:${PORT}`);
+  console.log(`   Health check: http://localhost:${PORT}/api/health`);
+  if (NODE_ENV === 'production') {
+    console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
+  }
+  console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
 });

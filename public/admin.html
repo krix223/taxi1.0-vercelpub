@@ -3,65 +3,973 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Admin — Taxi Shuttle</title>
+  <title>Admin — Flex Taxi</title>
   <link rel="stylesheet" href="/styles.css" />
   <style>
-    .admin-wrap{max-width:1200px;margin:16px auto;padding:0 16px}
-    /* Tabs */
-    .tabs{position:sticky;top:0;z-index:6;display:flex;gap:8px;align-items:center;margin:8px 0 12px;background:rgba(11,14,20,.85);backdrop-filter:saturate(180%) blur(6px);padding:8px;border-bottom:1px solid var(--border)}
-    .tab{padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:#0b0e14;color:var(--text);cursor:pointer}
-    .tab.active{background:#111624;border-color:#2a3448}
+    .admin-wrap{
+      max-width:1400px;
+      margin:0 auto;
+      padding:20px 16px;
+      min-height:100vh;
+    }
+    
+    /* Header improvements */
+    .admin-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:24px;
+      padding-bottom:16px;
+      border-bottom:2px solid var(--border);
+    }
+    .admin-header h1{
+      margin:0;
+      font-size:28px;
+      font-weight:700;
+      background:var(--gradient-primary);
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+      background-clip:text;
+    }
+    
+    /* Enhanced Tabs */
+    .tabs{
+      position:sticky;
+      top:0;
+      z-index:6;
+      display:flex;
+      gap:8px;
+      align-items:center;
+      margin:0 0 20px;
+      /* Changed to solid background - backdrop-filter causes severe scroll lag */
+      background:var(--bg);
+      /* backdrop-filter removed for performance */
+      padding:12px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      box-shadow:0 4px 20px rgba(0,0,0,.2);
+      /* Force GPU layer to prevent repaints */
+      transform: translateZ(0);
+      will-change: transform;
+    }
+    .tab{
+      padding:10px 18px;
+      border-radius:10px;
+      border:1px solid transparent;
+      background:transparent;
+      color:var(--text-secondary);
+      cursor:pointer;
+      font-weight:500;
+      font-size:14px;
+      transition:all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      position:relative;
+    }
+    .tab:hover{
+      background:var(--card);
+      color:var(--text);
+    }
+    .tab.active{
+      background:var(--gradient-primary);
+      color:#0a1f14;
+      border-color:transparent;
+      font-weight:600;
+      box-shadow:0 2px 8px rgba(62,207,142,.3);
+    }
     .tab-panel[hidden]{display:none}
+    .tab-panel{
+      animation:fadeIn 0.3s ease;
+    }
 
-    .admin-toolbar{position:sticky;top:46px;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:8px 0;background:rgba(11,14,20,.85);backdrop-filter:saturate(180%) blur(6px);border-bottom:1px solid var(--border)}
-    .admin-toolbar input,.admin-toolbar select{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0c0f16;color:var(--text)}
-    .admin-toolbar .token{min-width:220px}
+    /* Enhanced Toolbar */
+    .admin-toolbar{
+      position:sticky;
+      top:70px;
+      z-index:5;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-bottom:20px;
+      padding:12px;
+      /* Changed to solid background - backdrop-filter causes severe scroll lag */
+      background:var(--bg);
+      /* backdrop-filter removed for performance */
+      border-radius:12px;
+      border:1px solid var(--border);
+      box-shadow:0 2px 12px rgba(0,0,0,.15);
+      /* Force GPU layer to prevent repaints */
+      transform: translateZ(0);
+      will-change: transform;
+    }
+    .admin-toolbar input,.admin-toolbar select{
+      padding:10px 14px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:var(--card);
+      color:var(--text);
+      font-size:14px;
+      transition:all 0.2s ease;
+    }
+    .admin-toolbar input:focus,.admin-toolbar select:focus{
+      outline:none;
+      border-color:var(--accent);
+      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+    }
+    .admin-toolbar .token{min-width:240px}
+    .admin-toolbar button{
+      padding:10px 18px;
+      border-radius:10px;
+      background:var(--gradient-primary);
+      border:none;
+      color:#0a1f14;
+      font-weight:600;
+      cursor:pointer;
+      transition:all 0.2s ease;
+    }
+    .admin-toolbar button:hover{
+      /* Removed transform - causes scroll lag */
+      box-shadow:0 4px 12px rgba(62,207,142,.3);
+    }
 
     /* Advanced panel */
-    .adv-panel{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:#0b0e14}
-    .adv-row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+    .adv-panel{
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:16px;
+      margin-bottom:16px;
+      background:var(--card);
+      box-shadow:0 2px 8px rgba(0,0,0,.1);
+    }
+    .adv-row{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      align-items:end;
+    }
 
-    .calendar{display:grid;grid-template-columns:120px repeat(7,1fr);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-    .cal-header{display:contents}
-    .cal-header div{background:#0b0e14;color:var(--muted);padding:10px 8px;border-bottom:1px solid var(--border);font-weight:600}
-    .cal-header .time-col{background:#0b0e14}
-    .cal-grid{display:contents}
-    .time-col{background:#0b0e14;color:var(--muted);border-right:1px solid var(--border)}
-    .time-slot{height:48px;padding:6px 8px;border-bottom:1px dashed #1a2130;font-size:12px}
-    .day-col{position:relative;border-right:1px solid var(--border)}
-    .booking{position:absolute;left:6px;right:6px;border-radius:8px;padding:6px 8px;background:#1b2332;border:1px solid #2a3448;box-shadow:0 4px 18px rgba(0,0,0,.25);cursor:pointer}
-    .booking .time{font-weight:700}
-    .booking .route{font-size:12px;color:var(--muted)}
-    .booking.cancelled{opacity:.5;border-style:dashed}
-    .booking.completed{background:#0f2119;border-color:#174e36}
-    .booking .driver{margin-top:4px;font-size:12px;color:var(--accent)}
-    .legend{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:13px;margin:10px 0}
-    .legend .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;background:#1b2332;border:1px solid #2a3448}
-    .legend .sw.completed{background:#0f2119;border-color:#174e36}
-    .legend .sw.cancelled{background:transparent;border:1px dashed #2a3448}
+    /* Calendar - Date Boxes */
+    .calendar{
+      display:grid;
+      grid-template-columns:repeat(7,1fr);
+      border:1px solid var(--border);
+      background:var(--card);
+      font-family:Roboto,Arial,sans-serif;
+      border-radius:var(--radius-md);
+      overflow:hidden;
+    }
+    .cal-header{
+      display:contents;
+    }
+    .cal-header div{
+      padding:8px 0;
+      border-bottom:1px solid var(--border);
+      border-right:1px solid var(--border);
+      text-align:center;
+      font-size:11px;
+      font-weight:500;
+      color:var(--text-secondary);
+    }
+    .cal-header div:last-child{
+      border-right:none;
+    }
+    .cal-grid{
+      display:contents;
+    }
+    .day-col{
+      position:relative;
+      border-right:1px solid var(--border);
+      border-bottom:1px solid var(--border);
+      background:var(--card);
+      min-height:100px;
+      padding:8px 4px;
+    }
+    .day-col:last-child{
+      border-right:none;
+    }
+    .day-col .date-number{
+      display:inline-block;
+      padding:4px 8px;
+      font-size:13px;
+      font-weight:500;
+      color:var(--text);
+      margin-bottom:4px;
+    }
+    .day-col .date-number.today{
+      background:var(--gradient-primary);
+      color:#0a1f14;
+      border-radius:4px;
+      padding:4px 8px;
+      display:inline-block;
+      margin:0 0 4px 0;
+      font-weight:600;
+    }
+    .booking{
+      display:block;
+      width:100%;
+      padding:4px 6px;
+      margin:2px 0;
+      background:var(--accent);
+      color:#0a1f14;
+      border-radius:3px;
+      font-size:12px;
+      line-height:1.4;
+      cursor:pointer;
+      overflow:hidden;
+      white-space:nowrap;
+      text-overflow:ellipsis;
+      box-sizing:border-box;
+      font-weight:500;
+    }
+    .booking:hover{
+      background:var(--accent-hover);
+      box-shadow:0 2px 8px rgba(16,185,129,0.3);
+      z-index:10;
+    }
+    .booking.completed{
+      background:var(--success);
+      color:#0a1f14;
+    }
+    .booking.cancelled{
+      background:var(--muted);
+      color:var(--text-secondary);
+      opacity:0.6;
+      text-decoration:line-through;
+    }
+    /* Driver Rides View */
+    #driverRidesView{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:24px;
+    }
+    .driver-rides-day{
+      margin-bottom:32px;
+    }
+    .driver-rides-day h3{
+      color:var(--accent);
+      margin-bottom:16px;
+      padding-bottom:8px;
+      border-bottom:2px solid var(--border);
+    }
+    .driver-rides-list{
+      display:grid;
+      gap:12px;
+    }
+    .driver-ride-item{
+      background:var(--card-elevated);
+      border:1px solid var(--border);
+      border-left:4px solid var(--accent);
+      border-radius:10px;
+      padding:16px;
+      transition:all 0.2s ease;
+    }
+    .driver-ride-item:hover{
+      border-left-width:5px;
+      box-shadow:0 4px 12px rgba(0,0,0,.2);
+    }
+    .driver-ride-item.completed{
+      border-left-color:var(--accent-2);
+      background:rgba(16,185,129,0.05);
+    }
+    .driver-ride-item.cancelled{
+      opacity:0.6;
+      border-left-style:dashed;
+    }
+    .driver-ride-header{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      margin-bottom:12px;
+    }
+    .driver-ride-time{
+      font-weight:700;
+      color:var(--accent);
+      font-size:18px;
+    }
+    .driver-ride-reservation{
+      background:var(--bg);
+      padding:4px 10px;
+      border-radius:6px;
+      font-size:12px;
+      color:var(--muted);
+      font-family:monospace;
+    }
+    .driver-ride-details{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:12px;
+      margin-top:12px;
+    }
+    .driver-ride-detail{
+      font-size:13px;
+    }
+    .driver-ride-detail strong{
+      color:var(--text-secondary);
+      display:block;
+      margin-bottom:4px;
+      font-size:11px;
+      text-transform:uppercase;
+      letter-spacing:0.5px;
+    }
+    /* Print Styles */
+    @media print{
+      body * { visibility: hidden; }
+      #printDriverRides, #printDriverRides * { visibility: visible; }
+      #printDriverRides { position: absolute; left: 0; top: 0; width: 100%; }
+      .driver-ride-item{ page-break-inside: avoid; }
+    }
+    .legend{
+      display:flex;
+      gap:20px;
+      align-items:center;
+      color:var(--muted);
+      font-size:13px;
+      margin:16px 0;
+      padding:12px;
+      background:var(--card);
+      border-radius:10px;
+      border:1px solid var(--border);
+    }
+    .legend .sw{
+      display:inline-block;
+      width:14px;
+      height:14px;
+      border-radius:4px;
+      margin-right:8px;
+      background:var(--card-elevated);
+      border:2px solid var(--accent);
+    }
+    .legend .sw.completed{
+      background:rgba(16,185,129,.2);
+      border-color:var(--accent);
+    }
+    .legend .sw.cancelled{
+      background:transparent;
+      border:2px dashed var(--muted);
+    }
 
-    .toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9999}
-    .toast{background:#0b0e14;border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+    /* Enhanced Toasts */
+    .toasts{
+      position:fixed;
+      right:20px;
+      bottom:20px;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      z-index:9999;
+    }
+    .toast{
+      background:var(--card-elevated);
+      border:1px solid var(--border);
+      color:var(--text);
+      padding:14px 18px;
+      border-radius:12px;
+      box-shadow:0 8px 30px rgba(0,0,0,.4);
+      min-width:280px;
+      animation:slideInRight 0.3s ease;
+    }
+    .toast.success{
+      border-color:var(--accent);
+      background:rgba(16,185,129,.1);
+    }
+    .toast.error{
+      border-color:var(--danger);
+      background:rgba(239,68,68,.1);
+    }
 
-    dialog{border:1px solid var(--border);border-radius:10px;background:#0b0e14;color:var(--text)}
-    .modal{min-width:320px;max-width:520px}
-    .modal .title{font-weight:800;margin-bottom:8px}
-    .modal .row{margin:6px 0;color:var(--muted)}
-    .modal select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:#0c0f16;color:var(--text)}
-    .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+    /* Enhanced Modal - Ultra Compact */
+    dialog{
+      border:none;
+      border-radius:8px;
+      background:var(--card-elevated);
+      color:var(--text);
+      box-shadow:0 20px 60px rgba(0,0,0,.6);
+      padding:0;
+      max-width:480px;
+      width:90vw;
+    }
+    .modal{
+      min-width:300px;
+      max-width:480px;
+    }
+    .modal::backdrop{
+      background:rgba(0,0,0,.75);
+    }
+    
+    /* Modal Header */
+    .modal-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:16px 18px;
+      border-bottom:1px solid var(--border);
+      background:var(--card-elevated);
+    }
+    .modal-title{
+      font-weight:700;
+      font-size:18px;
+      color:var(--text);
+      margin:0;
+      background:var(--gradient-primary);
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+      background-clip:text;
+    }
+    .modal-close{
+      background:none;
+      border:none;
+      color:var(--muted);
+      font-size:20px;
+      line-height:1;
+      cursor:pointer;
+      padding:0;
+      width:24px;
+      height:24px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:4px;
+      transition:all 0.2s ease;
+    }
+    .modal-close:hover{
+      background:var(--card-elevated);
+      color:var(--text);
+    }
+    
+    /* Modal Content */
+    .modal-content{
+      padding:16px 18px;
+      max-height:none;
+      overflow-y:visible;
+    }
+    
+    /* Booking Sections - Improved Layout */
+    .booking-section{
+      margin-bottom:16px;
+    }
+    .booking-section:last-child{
+      margin-bottom:0;
+    }
+    .section-header{
+      display:flex;
+      align-items:center;
+      gap:6px;
+      margin-bottom:10px;
+      padding-bottom:8px;
+      border-bottom:1px solid var(--border);
+    }
+    .section-icon{
+      display:none;
+    }
+    .section-title{
+      font-weight:600;
+      font-size:12px;
+      text-transform:uppercase;
+      letter-spacing:0.5px;
+      color:var(--accent);
+    }
+    .info-card{
+      background:var(--card-elevated);
+      border:1px solid var(--border);
+      border-radius:8px;
+      padding:12px 14px;
+      box-shadow:0 2px 4px rgba(0,0,0,.1);
+    }
+    .info-item{
+      display:flex;
+      flex-direction:row;
+      align-items:flex-start;
+      gap:12px;
+      margin-bottom:10px;
+      padding-bottom:10px;
+      border-bottom:1px solid var(--border);
+    }
+    .info-item:last-child{
+      margin-bottom:0;
+      padding-bottom:0;
+      border-bottom:none;
+    }
+    .info-item .info-label{
+      min-width:80px;
+      flex-shrink:0;
+    }
+    .info-item .info-value{
+      flex:1;
+      word-break:break-word;
+    }
+    .info-label{
+      font-size:11px;
+      text-transform:uppercase;
+      letter-spacing:0.3px;
+      color:var(--muted);
+      font-weight:600;
+      margin:0;
+    }
+    .info-value{
+      font-size:14px;
+      color:var(--text);
+      font-weight:500;
+      line-height:1.5;
+      margin:0;
+    }
+    .info-value-group{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:1;
+    }
+    .icon-btn{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:6px;
+      padding:6px 10px;
+      cursor:pointer;
+      font-size:12px;
+      font-weight:500;
+      color:var(--text);
+      transition:all 0.2s ease;
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+    }
+    .icon-btn:hover{
+      background:var(--accent);
+      border-color:var(--accent);
+      color:#0a1f14;
+      transform:translateY(-1px);
+      box-shadow:0 2px 8px rgba(62,207,142,.3);
+    }
+    .driver-select{
+      width:100%;
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:var(--card);
+      color:var(--text);
+      font-size:14px;
+      transition:all 0.2s ease;
+    }
+    .driver-select:focus{
+      outline:none;
+      border-color:var(--accent);
+      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+      background:var(--card-elevated);
+    }
+    
+    /* Modal Actions */
+    .modal-actions{
+      padding:14px 18px;
+      border-top:1px solid var(--border);
+      background:var(--card-elevated);
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+    .actions-primary,
+    .actions-secondary{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+    .actions-footer{
+      display:flex;
+      justify-content:flex-end;
+      padding-top:8px;
+      border-top:1px solid var(--border);
+      margin-top:4px;
+    }
+    .btn-action{
+      padding:10px 16px;
+      border-radius:8px;
+      border:none;
+      font-weight:600;
+      font-size:13px;
+      cursor:pointer;
+      transition:all 0.2s ease;
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      white-space:nowrap;
+    }
+    .btn-action .btn-icon{
+      display:none;
+    }
+    .btn-action.btn-primary{
+      background:var(--gradient-primary);
+      color:#0a1f14;
+    }
+    .btn-action.btn-primary:hover:not(:disabled){
+      transform:translateY(-1px);
+      box-shadow:0 4px 12px rgba(62,207,142,.3);
+    }
+    .btn-action.btn-secondary{
+      background:var(--card-elevated);
+      border:1px solid var(--border);
+      color:var(--text);
+    }
+    .btn-action.btn-secondary:hover:not(:disabled){
+      background:var(--card);
+      border-color:var(--border-light);
+    }
+    .btn-action.btn-whatsapp{
+      background:linear-gradient(135deg, #25D366, #128C7E);
+      color:white;
+      border:none;
+      font-weight:600;
+    }
+    .btn-action.btn-whatsapp:hover:not(:disabled){
+      transform:translateY(-1px);
+      box-shadow:0 4px 12px rgba(37,211,102,.4);
+      background:linear-gradient(135deg, #2ee576, #15a085);
+    }
+    .btn-action.btn-danger{
+      background:linear-gradient(135deg, var(--danger), #dc2626);
+      color:white;
+      border:none;
+    }
+    .btn-action.btn-danger:hover:not(:disabled){
+      transform:translateY(-1px);
+      box-shadow:0 4px 12px rgba(239,68,68,.3);
+    }
+    .btn-action.btn-ghost{
+      background:var(--card);
+      border:1px solid var(--border);
+      color:var(--text);
+      font-weight:500;
+    }
+    .btn-action.btn-ghost:hover:not(:disabled){
+      background:var(--card-elevated);
+      border-color:var(--accent);
+      color:var(--accent);
+    }
+    .btn-action:disabled{
+      opacity:0.5;
+      cursor:not-allowed;
+    }
+
+    /* Super Admin 2FA Modal Styles */
+    .superadmin-2fa-content{
+      padding:8px 0;
+    }
+    .superadmin-message{
+      color:var(--text-secondary);
+      font-size:14px;
+      line-height:1.6;
+      margin-bottom:20px;
+      padding:12px;
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:8px;
+      text-align:center;
+    }
+    .superadmin-field{
+      margin-bottom:16px;
+    }
+    .superadmin-field label{
+      display:block;
+      font-size:12px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:0.3px;
+      color:var(--muted);
+      margin-bottom:8px;
+    }
+    .superadmin-input{
+      width:100%;
+      padding:12px 14px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:var(--card);
+      color:var(--text);
+      font-size:16px;
+      font-weight:600;
+      letter-spacing:2px;
+      text-align:center;
+      transition:all 0.2s ease;
+    }
+    .superadmin-input:focus{
+      outline:none;
+      border-color:var(--accent);
+      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+      background:var(--card-elevated);
+    }
+    .superadmin-field .field-hint{
+      margin-top:8px;
+      font-size:0.875rem;
+      color:var(--muted);
+      text-align:center;
+    }
+    .superadmin-error{
+      color:var(--danger);
+      font-size:0.875rem;
+      margin-top:12px;
+      padding:10px 12px;
+      background:rgba(239,68,68,.1);
+      border:1px solid rgba(239,68,68,.3);
+      border-radius:6px;
+      text-align:center;
+    }
+
+    /* Animations */
+    @keyframes fadeIn{
+      from{opacity:0;transform:translateY(10px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+    @keyframes slideInRight{
+      from{opacity:0;transform:translateX(20px)}
+      to{opacity:1;transform:translateX(0)}
+    }
+
+    /* Card improvements */
+    .card{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:16px;
+      margin:12px 0;
+      transition:all 0.2s ease;
+    }
+    .card:hover{
+      border-color:var(--border-light);
+      box-shadow:0 4px 12px rgba(0,0,0,.15);
+    }
+
+    /* Status badges */
+    .status-badge{
+      display:inline-block;
+      padding:4px 10px;
+      border-radius:6px;
+      font-size:11px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:0.5px;
+    }
+    .status-badge.booked{
+      background:rgba(62,207,142,.15);
+      color:var(--accent);
+      border:1px solid var(--accent);
+    }
+    .status-badge.completed{
+      background:rgba(16,185,129,.2);
+      color:var(--accent);
+    }
+    .status-badge.cancelled{
+      background:rgba(239,68,68,.15);
+      color:var(--danger);
+      border:1px dashed var(--danger);
+    }
+  </style>
+  <style>
+    /* Login Screen */
+    .login-screen {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: var(--bg);
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+    .login-card h1 {
+      margin: 0 0 8px 0;
+      font-size: 24px;
+      font-weight: 700;
+      background: var(--gradient-primary);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .login-card p {
+      margin: 0 0 24px 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+    .login-card .field {
+      margin-bottom: 16px;
+    }
+    .login-card .field label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .login-card .field input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card-elevated);
+      color: var(--text);
+      font-size: 14px;
+      transition: all 0.2s ease;
+      box-sizing: border-box;
+    }
+    .login-card .field input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.15);
+    }
+    .login-card .field-hint {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .error-message {
+      padding: 12px;
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid var(--danger);
+      border-radius: 8px;
+      color: var(--danger);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .success-message {
+      padding: 12px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid var(--success);
+      border-radius: 8px;
+      color: var(--success);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .btn-primary {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 10px;
+      background: var(--gradient-primary);
+      color: #0a1f14;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(62, 207, 142, 0.3);
+    }
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
   </style>
 </head>
 <body>
-  <div class="admin-wrap">
-    <h1>Admin Panel</h1>
+  <!-- Login Screen (shown when not authenticated) -->
+  <div id="loginScreen" class="login-screen" style="display: none;">
+    <div class="login-card">
+      <h1>Admin Login</h1>
+      <p>Enter your credentials to access the admin panel.</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input type="text" id="loginUsername" placeholder="Enter username" required autofocus autocomplete="username" value="" />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password" />
+        </div>
+        <!-- 2FA Code Input (shown after initial login) -->
+        <div id="twoFactorSection" class="field" style="display: none;">
+          <label for="twoFactorCode">Verification Code</label>
+          <input type="text" id="twoFactorCode" placeholder="Enter 6-digit code from Telegram" maxlength="6" pattern="[0-9]{6}" />
+          <p class="field-hint">Check your Telegram for the verification code. Code expires in 5 minutes.</p>
+        </div>
+        <div id="loginError" class="error-message" style="display: none;"></div>
+        <div id="loginSuccess" class="success-message" style="display: none;"></div>
+        <div class="actions" style="margin-top: 20px;">
+          <button type="submit" class="btn-primary" id="loginSubmitBtn">Login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Panel (shown when authenticated) -->
+  <div id="adminPanel" class="admin-wrap" style="display: none;">
+    <div class="admin-header">
+      <div>
+        <h1>Admin Panel</h1>
+        <p style="margin:4px 0 0;color:var(--muted);font-size:14px">Manage bookings, drivers, hotels, and settings</p>
+      </div>
+      <div class="lang-select">
+        <select id="langSelect">
+          <option value="en">EN</option>
+          <option value="sq">SQ</option>
+        </select>
+      </div>
+    </div>
+
+    <style>
+      .lang-select {
+        margin-left: auto;
+      }
+      .lang-select select {
+        appearance: none;
+        background: var(--card-elevated);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 24px 6px 10px;
+        transition: all 0.15s ease;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238892a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 6px center;
+      }
+      .lang-select select:hover {
+        background-color: var(--card);
+        border-color: var(--border-light);
+      }
+      .lang-select select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px rgba(62,207,142,.1);
+      }
+    </style>
 
     <!-- Tabs navigation -->
     <div class="tabs" role="tablist" aria-label="Admin sections">
-      <button id="tabCalendar" role="tab" aria-controls="panelCalendar" aria-selected="true" class="tab active">Calendar</button>
-      <button id="tabHotels" role="tab" aria-controls="panelHotels" aria-selected="false" class="tab">Hotels</button>
-      <button id="tabSettings" role="tab" aria-controls="panelSettings" aria-selected="false" class="tab">Settings</button>
-      <button id="tabDrivers" role="tab" aria-controls="panelDrivers" aria-selected="false" class="tab">Drivers</button>
+      <button id="tabCalendar" role="tab" aria-controls="panelCalendar" aria-selected="true" class="tab active">📅 Calendar</button>
+      <button id="tabPastRides" role="tab" aria-controls="panelPastRides" aria-selected="false" class="tab">📊 Past Rides</button>
+      <button id="tabHotels" role="tab" aria-controls="panelHotels" aria-selected="false" class="tab">🏨 Hotels</button>
+      <button id="tabSettings" role="tab" aria-controls="panelSettings" aria-selected="false" class="tab">⚙️ Settings</button>
+      <button id="tabDrivers" role="tab" aria-controls="panelDrivers" aria-selected="false" class="tab">👤 Drivers</button>
+      <button id="tabSuperAdmin" role="tab" aria-controls="panelSuperAdmin" aria-selected="false" class="tab">🔐 SUPERADMIN</button>
     </div>
+
+    <!-- Past Rides Panel -->
+    <section id="panelPastRides" class="tab-panel" role="tabpanel" aria-labelledby="tabPastRides" hidden>
+      <h2>Completed Rides (Last 30 Days)</h2>
+      <div class="admin-toolbar">
+        <button id="refreshPastBtn">Refresh</button>
+        <button id="exportPastBtn" class="btn btn-ghost">Export CSV</button>
+      </div>
+      <div class="past-rides">
+        <div class="past-rides-stats">
+          <div class="stat-card">
+            <div class="label">Total Rides</div>
+            <div id="totalRides" class="value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">Revenue (EUR)</div>
+            <div id="totalRevenue" class="value">0</div>
+          </div>
+        </div>
+        <div id="pastRidesList" class="past-rides-list"></div>
+      </div>
+    </section>
 
     <!-- Calendar Panel -->
     <section id="panelCalendar" class="tab-panel" role="tabpanel" aria-labelledby="tabCalendar">
@@ -74,7 +982,10 @@
           <option value="week">This week</option>
         </select>
         <button id="refreshBtn">Refresh</button>
+        <button id="viewDriverBtn" class="btn btn-ghost">Rides by Driver</button>
         <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
+        <button id="printDriverBtn" class="btn btn-ghost" style="display:none;">Print</button>
+        <button id="whatsappBtn" class="btn btn-ghost" style="display:none;">WhatsApp</button>
         <button id="advToggleBtn" class="btn btn-ghost" aria-expanded="false" aria-controls="advancedPanel">Advanced filters</button>
         <span style="flex:1"></span>
         <a class="btn btn-ghost" href="/">← Public site</a>
@@ -168,21 +1079,199 @@
         <span><span class="sw cancelled"></span> cancelled</span>
       </div>
       <div id="calendar" class="calendar" aria-live="polite"></div>
+      <div id="driverRidesView" style="display:none;">
+        <div class="admin-toolbar" style="margin-bottom:16px;">
+          <button id="backToCalendarBtn" class="btn btn-ghost" style="margin-right:auto;">← Back to Calendar</button>
+          <label>Select Date: <input type="date" id="driverRidesDate"></label>
+          <select id="driverRidesDriverSelect">
+            <option value="">Select Driver</option>
+          </select>
+        </div>
+        <div id="driverRidesList"></div>
+      </div>
     </section>
 
     <!-- Settings Panel -->
     <section id="panelSettings" class="tab-panel" role="tabpanel" aria-labelledby="tabSettings" hidden>
       <h2>Settings</h2>
-      <div class="grid" style="grid-template-columns:1fr 1fr; gap:12px; align-items:end">
-        <div>
-          <label for="defaultPriceLabel">Default price label (public site)</label>
-          <input id="defaultPriceLabel" placeholder="e.g., €25 / ride" />
+      
+      <!-- Price Settings Card -->
+      <div class="settings-card">
+        <div class="settings-card-header">
+          <h3>Price Settings</h3>
+          <p class="settings-description">Configure the price that appears on the public website and booking forms.</p>
         </div>
-        <div>
-          <button id="saveSettingsBtn" style="margin-top:24px">Save settings</button>
-          <span id="settingsMsg" class="status" aria-live="polite"></span>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="defaultPriceLabel">Default Price Label</label>
+            <input id="defaultPriceLabel" placeholder="e.g., 2000 ALL / 20 EUR" />
+            <p class="field-hint">This price will be shown on the main page and all hotel landing pages.</p>
+          </div>
+          <div class="settings-actions">
+            <button id="saveSettingsBtn" class="btn-primary">Save Changes</button>
+            <span id="settingsMsg" class="status" aria-live="polite"></span>
+          </div>
         </div>
       </div>
+
+      <!-- Telegram Settings Card -->
+      <div class="settings-card">
+        <div class="settings-card-header">
+          <h3>Telegram Notifications</h3>
+          <p class="settings-description">Configure Telegram chat ID to receive notifications for new bookings, confirmations, and cancellations. Bot token is configured in environment variables.</p>
+        </div>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="telegramChatId">Telegram Chat ID</label>
+            <input type="text" id="telegramChatId" placeholder="e.g., 123456789" />
+            <p class="field-hint">Your chat ID. Send a message to your bot, then visit: <code>https://api.telegram.org/bot&lt;YOUR_BOT_TOKEN&gt;/getUpdates</code></p>
+            <p class="field-hint" style="color: var(--muted); margin-top: 8px;"><strong>Note:</strong> Bot token is configured in the .env file (TELEGRAM_BOT_TOKEN) and cannot be changed from the UI.</p>
+          </div>
+          <div class="settings-actions">
+            <button id="saveTelegramSettingsBtn" class="btn-primary">Save Telegram Settings</button>
+            <span id="telegramSettingsMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Capacity Settings Card -->
+      <div class="settings-card">
+        <div class="settings-card-header">
+          <h3>Booking Capacity Limits</h3>
+          <p class="settings-description">Set maximum number of reservations allowed per time slot and per 3-hour window.</p>
+        </div>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="maxPerSlot">Max Reservations Per Time Slot</label>
+            <input type="number" id="maxPerSlot" min="1" max="50" placeholder="e.g., 5" />
+            <p class="field-hint">Maximum number of bookings allowed at the same time (e.g., max 5 at 13:00). Default: 8</p>
+          </div>
+          <div class="settings-field">
+            <label for="maxPer3Hours">Max Reservations Per 3-Hour Window</label>
+            <input type="number" id="maxPer3Hours" min="0" max="50" placeholder="e.g., 5 (leave empty to disable)" />
+            <p class="field-hint">Maximum bookings allowed in any 3-hour time span. Leave empty or set to 0 to disable this limit.</p>
+          </div>
+          <div class="settings-actions">
+            <button id="saveCapacitySettingsBtn" class="btn-primary">Save Capacity Settings</button>
+            <span id="capacitySettingsMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Site Banner Settings Card -->
+      <div class="settings-card">
+        <div class="settings-card-header">
+          <h3>Site Banner Image</h3>
+          <p class="settings-description">Upload a banner image for the main homepage. Recommended size: 1920x640px or similar wide format. Supported formats: JPEG, PNG, WebP.</p>
+        </div>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="siteBannerFile">Upload Banner Image</label>
+            <input type="file" id="siteBannerFile" accept="image/jpeg,image/png,image/webp" />
+            <p class="field-hint">Select an image file to upload. Maximum file size: 5MB.</p>
+            <div id="siteBannerPreview" style="margin-top: 12px; display: none;">
+              <img id="siteBannerPreviewImg" src="" alt="Banner preview" style="max-width: 100%; max-height: 200px; border-radius: 8px; border: 1px solid var(--border);" />
+            </div>
+            <div id="siteBannerCurrent" style="margin-top: 12px;">
+              <p class="field-hint" style="color: var(--muted);">Current banner: <span id="siteBannerCurrentUrl">None</span></p>
+              <a id="siteBannerCurrentLink" href="#" target="_blank" style="display: none; color: var(--accent); text-decoration: none; margin-top: 4px; display: inline-block;">View current banner</a>
+            </div>
+          </div>
+          <div class="settings-actions">
+            <button id="saveSiteBannerBtn" class="btn-primary">Upload Banner</button>
+            <span id="siteBannerMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <style>
+        .settings-card {
+          background: var(--card);
+          border: 1px solid var(--border);
+          border-radius: var(--radius-lg);
+          padding: 24px;
+          margin: 16px 0;
+        }
+        .settings-card-header {
+          margin-bottom: 24px;
+        }
+        .settings-card-header h3 {
+          color: var(--text);
+          font-size: 18px;
+          font-weight: 600;
+          margin: 0 0 8px 0;
+        }
+        .settings-description {
+          color: var(--muted);
+          font-size: 14px;
+          margin: 0;
+        }
+        .settings-form {
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+        }
+        .settings-field {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .settings-field label {
+          color: var(--text-secondary);
+          font-size: 14px;
+          font-weight: 500;
+        }
+        .settings-field input {
+          background: var(--card-elevated);
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          color: var(--text);
+          font-size: 15px;
+          padding: 12px 16px;
+          transition: all 0.15s ease;
+        }
+        .settings-field input:focus {
+          border-color: var(--accent);
+          box-shadow: 0 0 0 3px rgba(62,207,142,.12);
+          outline: none;
+        }
+        .field-hint {
+          color: var(--muted);
+          font-size: 13px;
+          margin: 0;
+        }
+        .settings-actions {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding-top: 8px;
+        }
+        .btn-primary {
+          background: linear-gradient(135deg,var(--accent),var(--accent-2));
+          border: none;
+          border-radius: 10px;
+          color: #0a1f14;
+          cursor: pointer;
+          font-size: 14px;
+          font-weight: 600;
+          padding: 12px 20px;
+          transition: all 0.15s ease;
+        }
+        .btn-primary:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(62,207,142,.25);
+        }
+        .btn-primary:active {
+          transform: translateY(0);
+        }
+        .status {
+          color: var(--muted);
+          font-size: 14px;
+        }
+        .status:empty {
+          display: none;
+        }
+      </style>
     </section>
 
     <!-- Drivers Panel -->
@@ -244,29 +1333,234 @@
 
       <div id="hotelsList" style="margin-top:10px"></div>
     </section>
+
+    <!-- SUPERADMIN Panel -->
+    <section id="panelSuperAdmin" class="tab-panel" role="tabpanel" aria-labelledby="tabSuperAdmin" hidden>
+      <h2>🔐 Super Admin</h2>
+      <p style="color: var(--muted); margin-bottom: 24px;">Configure security monitoring and health alerts via Telegram.</p>
+      
+      <!-- Super Admin Password Settings -->
+      <div class="settings-card">
+        <div class="settings-card-header">
+          <h3>Super Admin Password</h3>
+          <p class="settings-description">Set a password to protect access to the Super Admin section. This password is separate from your regular admin password.</p>
+        </div>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="superAdminPassword">Super Admin Password</label>
+            <input type="password" id="superAdminPassword" placeholder="Enter new password" />
+            <p class="field-hint">Set a strong password to protect the Super Admin section. Leave empty to keep current password.</p>
+          </div>
+          <div class="settings-field">
+            <label for="superAdminPasswordConfirm">Confirm Password</label>
+            <input type="password" id="superAdminPasswordConfirm" placeholder="Confirm new password" />
+          </div>
+          <div class="settings-actions">
+            <button id="saveSuperAdminPasswordBtn" class="btn-primary">Save Password</button>
+            <span id="superAdminPasswordMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
   </div>
 
-  <dialog id="bookingModal" class="modal">
+      <!-- Super Admin Telegram Bot Settings -->
+      <div class="settings-card" style="margin-top: 24px;">
+        <div class="settings-card-header">
+          <h3>Security Monitoring Bot</h3>
+          <p class="settings-description">Configure a Telegram chat ID to receive alerts about site health and failed login attempts. Bot token is configured in environment variables.</p>
+      </div>
+        <div class="settings-form">
+          <div class="settings-field">
+            <label for="superAdminChatId">Telegram Chat ID</label>
+            <input type="text" id="superAdminChatId" placeholder="e.g., 123456789" />
+            <p class="field-hint">Your chat ID where you want to receive alerts. Send a message to your bot, then visit: <code>https://api.telegram.org/bot&lt;YOUR_BOT_TOKEN&gt;/getUpdates</code></p>
+            <p class="field-hint" style="color: var(--muted); margin-top: 8px;"><strong>Note:</strong> Bot token is configured in the .env file (SUPERADMIN_BOT_TOKEN) and cannot be changed from the UI.</p>
+          </div>
+          <div class="settings-actions">
+            <button id="saveSuperAdminSettingsBtn" class="btn-primary">Save Super Admin Settings</button>
+            <button id="testSuperAdminBotBtn" class="btn btn-ghost">Test Bot</button>
+            <span id="superAdminSettingsMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Health Status -->
+      <div class="settings-card" style="margin-top: 24px;">
+        <div class="settings-card-header">
+          <h3>System Health</h3>
+          <p class="settings-description">Current system status and monitoring information.</p>
+        </div>
+        <div class="settings-form">
+          <div id="healthStatus" style="padding: 16px; background: var(--card-elevated); border-radius: 8px; border: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+              <span id="healthIndicator" style="width: 12px; height: 12px; border-radius: 50%; background: var(--accent);"></span>
+              <strong>Status: <span id="healthStatusText">Checking...</span></strong>
+            </div>
+            <div style="font-size: 0.875rem; color: var(--muted);">
+              <div>Uptime: <span id="healthUptime">-</span></div>
+              <div>Last Health Check: <span id="healthLastCheck">-</span></div>
+              <div>Failed Login Attempts (24h): <span id="healthFailedLogins">0</span></div>
+            </div>
+          </div>
+          <div class="settings-actions" style="margin-top: 16px;">
+            <button id="refreshHealthBtn" class="btn btn-ghost">Refresh Health Status</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Database Clear Section -->
+      <div class="settings-card" style="margin-top: 24px; border: 2px solid var(--danger);">
+        <div class="settings-card-header">
+          <h3 style="color: var(--danger);">⚠️ Clear All Database</h3>
+          <p class="settings-description" style="color: var(--muted);">This will permanently delete ALL data from the database including bookings, drivers, hotels, and settings. This action requires 2FA verification via Telegram.</p>
+        </div>
+        <div class="settings-form">
+          <!-- 2FA Code Input (shown after requesting clear) -->
+          <div id="clearDb2FASection" class="settings-field" style="display: none;">
+            <label for="clearDb2FACode">Verification Code</label>
+            <input type="text" id="clearDb2FACode" placeholder="Enter 6-digit code from Telegram" maxlength="6" pattern="[0-9]{6}" />
+            <p class="field-hint">Check your Telegram for the verification code. Code expires in 5 minutes.</p>
+          </div>
+          <div class="settings-actions">
+            <button id="clearDbRequestBtn" class="btn-primary" style="background: linear-gradient(135deg, var(--danger), #dc2626);">Request Database Clear</button>
+            <button id="clearDbVerifyBtn" class="btn-primary" style="background: linear-gradient(135deg, var(--danger), #dc2626); display: none;">Clear Database</button>
+            <span id="clearDbMsg" class="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Super Admin 2FA Modal -->
+  <dialog id="superAdminPasswordModal" class="modal">
     <form method="dialog">
-      <div class="title">Booking details</div>
-      <div class="row" id="bkWhen"></div>
-      <div class="row" id="bkRoute"></div>
-      <div class="row" id="bkPassenger"></div>
-      <div class="row" id="bkNotes"></div>
-      <div class="row" id="bkResWrap">Reservation #: <span id="bkResNo" style="font-weight:700"></span>
-        <button type="button" id="copyResNo" style="margin-left:8px">Copy</button>
+      <div class="modal-header">
+        <h2 class="modal-title">🔐 Super Admin Access</h2>
+        <button type="reset" class="modal-close" aria-label="Close">×</button>
       </div>
-      <div class="row">
-        <label>Assign driver
-          <select id="driverSelect"></select>
-        </label>
+      <div class="modal-content">
+        <div class="superadmin-2fa-content">
+          <p class="superadmin-message" id="superAdmin2FAMessage">Requesting verification code...</p>
+          <div class="field superadmin-field" style="display: none;" id="superAdmin2FACodeField">
+            <label for="superAdmin2FACodeInput">Verification Code</label>
+            <input type="text" id="superAdmin2FACodeInput" placeholder="Enter 6-digit code" maxlength="6" pattern="[0-9]{6}" autofocus class="superadmin-input" />
+            <p class="field-hint">Check your Super Admin Telegram for the verification code.</p>
+          </div>
+          <div id="superAdminPasswordError" class="superadmin-error" style="display: none;"></div>
+        </div>
       </div>
-      <div class="actions">
-        <button value="close" type="reset">Close</button>
-        <button id="confirmBooking" type="button">Confirm & generate #</button>
-        <button id="markCompleted" type="button">Mark completed</button>
-        <button id="cancelBooking" type="button" class="btn btn-ghost">Cancel booking</button>
-        <button id="saveAssign" type="button">Save</button>
+      <div class="modal-actions">
+        <div class="actions-primary">
+          <button type="button" id="superAdmin2FARequestBtn" class="btn-action btn-primary" style="display: none;">Request Code</button>
+          <button type="submit" id="superAdminPasswordSubmit" class="btn-action btn-primary" style="display: none;">Verify</button>
+        </div>
+        <div class="actions-footer">
+          <button type="button" id="superAdminPasswordCancel" class="btn-action btn-ghost">Cancel</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bookingModal" class="modal booking-modal">
+    <form method="dialog">
+      <div class="modal-header">
+        <h2 class="modal-title">Booking Details</h2>
+        <button type="reset" class="modal-close" aria-label="Close">×</button>
+      </div>
+      
+      <div class="modal-content">
+        <!-- Reservation/Order Info -->
+        <div class="booking-section" id="bkResWrap" style="display:none;">
+          <div class="section-header">
+            <span class="section-title">Reservation Info</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item">
+              <span class="info-label">Reservation #</span>
+              <div class="info-value-group">
+                <span class="info-value" id="bkResNo"></span>
+                <button type="button" id="copyResNo" class="icon-btn" title="Copy">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Date & Time -->
+        <div class="booking-section">
+          <div class="section-header">
+            <span class="section-title">Date & Time</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item" id="bkWhen"></div>
+          </div>
+        </div>
+
+        <!-- Route -->
+        <div class="booking-section">
+          <div class="section-header">
+            <span class="section-title">Route</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item" id="bkRoute"></div>
+          </div>
+        </div>
+
+        <!-- Passenger Info -->
+        <div class="booking-section">
+          <div class="section-header">
+            <span class="section-title">Passenger</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item" id="bkPassenger"></div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div class="booking-section" id="bkNotesSection">
+          <div class="section-header">
+            <span class="section-title">Notes</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item" id="bkNotes"></div>
+          </div>
+        </div>
+
+        <!-- Driver Assignment -->
+        <div class="booking-section">
+          <div class="section-header">
+            <span class="section-title">Driver Assignment</span>
+          </div>
+          <div class="info-card">
+            <div class="info-item">
+              <label class="info-label">Assign Driver</label>
+              <select id="driverSelect" class="driver-select"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <div class="actions-primary">
+          <button id="whatsappContactBtn" type="button" class="btn-action btn-whatsapp">
+            <span>📱 WhatsApp</span>
+          </button>
+          <button id="saveAssign" type="button" class="btn-action btn-primary">
+            <span>Save Assignment</span>
+          </button>
+          <button id="confirmBooking" type="button" class="btn-action btn-primary">
+            <span>Confirm & Generate #</span>
+          </button>
+        </div>
+        <div class="actions-secondary">
+          <button id="markCompleted" type="button" class="btn-action btn-secondary">
+            <span>Mark Completed</span>
+          </button>
+          <button id="cancelBooking" type="button" class="btn-action btn-secondary">
+            <span>Cancel Booking</span>
+          </button>
+        </div>
+        <div class="actions-footer">
+          <button value="close" type="reset" class="btn-action btn-ghost">Close</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -275,3 +1569,4 @@
   <script src="/admin.js"></script>
 </body>
 </html>
+

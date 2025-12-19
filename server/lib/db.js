@@ -89,6 +89,9 @@ function migrate() {
         }
       } catch {}
     }
+    if (!colNames.has('reminderSent')) {
+      db.exec(`ALTER TABLE bookings ADD COLUMN reminderSent INTEGER DEFAULT 0`);
+    }
   } catch (e) {
     // ignore
   }
@@ -196,6 +199,42 @@ export function countBookingsForSlot(date, time) {
   return row?.cnt || 0;
 }
 
+// Count bookings in a 3-hour window starting from a given time
+export function countBookingsIn3HourWindow(date, startTime) {
+  const [startH, startM] = startTime.split(':').map(Number);
+  const startMinutes = startH * 60 + startM;
+  const endMinutes = startMinutes + (3 * 60); // 3 hours = 180 minutes
+  
+  // Get all bookings for the date
+  const bookings = db.prepare(`
+    SELECT time FROM bookings 
+    WHERE date = ? AND status = 'booked'
+  `).all(date);
+  
+  let count = 0;
+  for (const booking of bookings) {
+    const [h, m] = booking.time.split(':').map(Number);
+    const bookingMinutes = h * 60 + m;
+    
+    // Check if booking time falls within the 3-hour window
+    // Window can be up to 24:00 (1440 minutes), so we handle overflow
+    if (endMinutes <= 1440) {
+      // Normal case: window doesn't cross midnight
+      if (bookingMinutes >= startMinutes && bookingMinutes < endMinutes) {
+        count++;
+      }
+    } else {
+      // Window crosses midnight (e.g., 23:00 to 02:00)
+      const endMinutesNormalized = endMinutes - 1440;
+      if (bookingMinutes >= startMinutes || bookingMinutes < endMinutesNormalized) {
+        count++;
+      }
+    }
+  }
+  
+  return count;
+}
+
 export function countsByTimeForDate(date) {
   const rows = db.prepare(`SELECT time, COUNT(*) AS cnt FROM bookings WHERE date = ? AND status = 'booked' GROUP BY time`).all(date);
   const m = new Map();
@@ -207,6 +246,18 @@ export function cancelBooking(id) {
   const now = new Date().toISOString();
   const res = db.prepare(`UPDATE bookings SET status='cancelled', updatedAt=@now WHERE id=@id AND status='booked'`).run({ id, now });
   return res.changes > 0;
+}
+
+export function deleteBooking(id) {
+  try {
+    // Get booking info before deletion for calendar cleanup
+    const booking = db.prepare(`SELECT eventId FROM bookings WHERE id = ?`).get(id);
+    const res = db.prepare(`DELETE FROM bookings WHERE id = ?`).run(id);
+    return { success: res.changes > 0, eventId: booking?.eventId || null };
+  } catch (e) {
+    console.error('[Delete Booking Error]', e);
+    return { success: false, eventId: null };
+  }
 }
 
 export function ensureDB() {
@@ -258,15 +309,32 @@ export function updateDriver(id, { name, phone, carPlate, car, active }) {
   return true;
 }
 
-export function listBookingsInRange(fromDate, toDate) {
-  // inclusive range by date string
+export function listBookingsInRange(fromDate, toDate, includePastBookings = false) {
+  // First auto-complete past bookings
+  const now = new Date();
+  const today = now.toISOString().slice(0,10);
+  const currentTime = now.getUTCHours().toString().padStart(2,'0') + ':' + now.getUTCMinutes().toString().padStart(2,'0');
+
+  // Mark past dates and times as completed
+  db.prepare(`
+    UPDATE bookings 
+    SET status = 'completed', updatedAt = @now
+    WHERE status = 'booked' AND (
+      date < @today OR 
+      (date = @today AND time < @currentTime)
+    )
+  `).run({ now: now.toISOString(), today, currentTime });
+
+  // Get bookings for the date range
   const rows = db.prepare(`
     SELECT b.*, d.name AS driverName, d.phone AS driverPhone
     FROM bookings b
     LEFT JOIN drivers d ON d.id = b.driverId
     WHERE b.date >= @fromDate AND b.date <= @toDate
+    ${!includePastBookings ? "AND (b.status = 'booked' OR (b.date = @today AND b.status = 'completed' AND b.time >= @currentTime))" : ""}
     ORDER BY b.date ASC, b.time ASC
-  `).all({ fromDate, toDate });
+  `).all({ fromDate, toDate, today, currentTime });
+
   return rows;
 }
 
@@ -276,6 +344,15 @@ export function assignDriver(bookingId, driverId) {
     const driver = db.prepare(`SELECT id, active FROM drivers WHERE id = ?`).get(driverId);
     if (!driver || driver.active !== 1) return false;
   }
+  
+  // Ensure orderId exists (generate sequentially if missing)
+  const booking = db.prepare(`SELECT orderId FROM bookings WHERE id = ?`).get(bookingId);
+  let orderId = booking?.orderId;
+  if (!orderId) {
+    orderId = nextOrderId();
+    db.prepare(`UPDATE bookings SET orderId=@orderId WHERE id=@id`).run({ id: bookingId, orderId });
+  }
+  
   const res = db.prepare(`UPDATE bookings SET driverId=@driverId, updatedAt=@now WHERE id=@id`).run({ id: bookingId, driverId, now });
   return res.changes > 0;
 }
@@ -286,6 +363,32 @@ export function updateBookingStatus(id, status) {
   const now = new Date().toISOString();
   const res = db.prepare(`UPDATE bookings SET status=@status, updatedAt=@now WHERE id=@id`).run({ id, status, now });
   return res.changes > 0;
+}
+
+// Auto-complete past bookings
+export function autoCompletePastBookings() {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const currentTime = now.getUTCHours().toString().padStart(2, '0') + ':' + now.getUTCMinutes().toString().padStart(2, '0');
+  
+  // Mark past dates as completed
+  const pastDates = db.prepare(`
+    UPDATE bookings 
+    SET status='completed', updatedAt=@now 
+    WHERE status='booked' 
+    AND date < @today
+  `).run({ now: now.toISOString(), today });
+
+  // Mark past times of today as completed
+  const pastTimes = db.prepare(`
+    UPDATE bookings 
+    SET status='completed', updatedAt=@now 
+    WHERE status='booked' 
+    AND date = @today 
+    AND time < @currentTime
+  `).run({ now: now.toISOString(), today, currentTime });
+
+  return pastDates.changes + pastTimes.changes;
 }
 
 // Hotels helpers
@@ -328,4 +431,78 @@ export function updateHotel(id, { slug, displayName, bannerUrl, priceLabel, acti
 export function deleteHotel(id) {
   const res = db.prepare(`DELETE FROM hotels WHERE id = ?`).run(id);
   return res.changes > 0;
+}
+
+export function deleteDriver(id) {
+  const res = db.prepare(`DELETE FROM drivers WHERE id = ?`).run(id);
+  return res.changes > 0;
+}
+
+export function hasActiveBookings(driverId) {
+  const row = db.prepare(`
+    SELECT COUNT(*) as count 
+    FROM bookings 
+    WHERE driverId = ? AND status = 'booked'
+  `).get(driverId);
+  return row.count > 0;
+}
+
+// Get bookings that need reminders (2 hours before pickup time)
+export function getBookingsNeedingReminder() {
+  const now = new Date();
+  const twoHoursFromNow = new Date(now.getTime() + 2 * 60 * 60 * 1000); // 2 hours in milliseconds
+  const twoHoursFromNowPlus5Min = new Date(twoHoursFromNow.getTime() + 5 * 60 * 1000); // 5 minute window
+  
+  // Get bookings that:
+  // - Are in 'booked' status
+  // - Start time is approximately 2 hours from now (within 5 minute window)
+  // - Haven't had reminder sent yet
+  const rows = db.prepare(`
+    SELECT b.*, d.name AS driverName
+    FROM bookings b
+    LEFT JOIN drivers d ON d.id = b.driverId
+    WHERE b.status = 'booked'
+      AND b.reminderSent = 0
+      AND b.startISO >= @twoHoursFromNow
+      AND b.startISO <= @twoHoursFromNowPlus5Min
+    ORDER BY b.startISO ASC
+  `).all({
+    twoHoursFromNow: twoHoursFromNow.toISOString(),
+    twoHoursFromNowPlus5Min: twoHoursFromNowPlus5Min.toISOString()
+  });
+  
+  return rows;
+}
+
+// Mark reminder as sent
+export function markReminderSent(bookingId) {
+  const now = new Date().toISOString();
+  const res = db.prepare(`
+    UPDATE bookings 
+    SET reminderSent = 1, updatedAt = @now 
+    WHERE id = @id
+  `).run({ id: bookingId, now });
+  return res.changes > 0;
+}
+
+// Clear all database data (keeps table structure)
+export function clearAllData() {
+  try {
+    db.exec(`
+      DELETE FROM bookings;
+      DELETE FROM drivers;
+      DELETE FROM hotels;
+      DELETE FROM settings;
+    `);
+    // Reset order sequence
+    db.prepare(`INSERT INTO settings(key, value) VALUES('order_seq', '0')
+      ON CONFLICT(key) DO UPDATE SET value='0'`).run();
+    // Re-seed default drivers
+    const names = 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O'.split(',');
+    names.forEach(n => insertDriver({ name: n }));
+    return true;
+  } catch (e) {
+    console.error('[Clear DB Error]', e);
+    return false;
+  }
 }

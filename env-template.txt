@@ -1,0 +1,61 @@
+# Environment Variables Template
+# Copy this file to .env and fill in your values
+# DO NOT commit .env to git (it's in .gitignore)
+
+# ============================================
+# SERVER CONFIGURATION
+# ============================================
+PORT=3000
+NODE_ENV=development
+
+# CORS Configuration (comma-separated list of allowed origins)
+# Leave empty for development (allows all), set in production
+ALLOWED_ORIGINS=
+
+# ============================================
+# ADMIN AUTHENTICATION (REQUIRED)
+# ============================================
+ADMIN_USER=taxiadmin
+ADMIN_PASS=your_secure_password_here
+ADMIN_TOKEN=your_admin_token_here
+
+# Admin Panel URL (default: /0/1/admin)
+ADMIN_SLUG=0/1/admin
+
+# ============================================
+# SUPER ADMIN (Optional - for security alerts)
+# ============================================
+SUPERADMIN_PASSWORD=your_superadmin_password
+
+# ============================================
+# TELEGRAM - MAIN BOT
+# (For booking notifications & admin 2FA)
+# ============================================
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
+TELEGRAM_CHAT_ID=your_telegram_chat_id
+
+# ============================================
+# TELEGRAM - SUPER ADMIN BOT
+# (For security alerts & super admin 2FA)
+# ============================================
+SUPERADMIN_BOT_TOKEN=your_superadmin_bot_token
+SUPERADMIN_CHAT_ID=your_superadmin_chat_id
+
+# ============================================
+# GOOGLE CALENDAR API (Optional)
+# ============================================
+GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your_client_secret
+GOOGLE_REFRESH_TOKEN=your_refresh_token
+GOOGLE_CALENDAR_ID=primary
+
+# ============================================
+# CALENDAR SETTINGS
+# ============================================
+CALENDAR_ID=primary
+TIMEZONE=Europe/Tirane
+SLOT_MINUTES=30
+BUSINESS_START=00:00
+BUSINESS_END=23:59
+PRICE_LABEL=€25 / ride
+

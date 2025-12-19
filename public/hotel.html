@@ -3,95 +3,233 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Taxi Shuttle Service</title>
+  <title>Flex Taxi</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+  <!-- Header Navigation -->
+  <header class="site-header">
+    <nav class="nav-container">
+      <div class="logo">FLEX TAXI</div>
+      <div class="nav-links">
+        <a href="#rides">Book Now</a>
+        <a href="#why-us">Why Us</a>
+        <a href="#contact" class="contact-link">Contact</a>
+      </div>
+    </nav>
+  </header>
 
   <main>
     <section class="hero" aria-label="Banner">
-      <div class="hero-media" role="img" aria-label="Taxi shuttle banner image"></div>
+      <div class="hero-media" id="hotelHeroMedia" role="img" aria-label="Hotel banner image"></div>
       <div class="hero-overlay"></div>
       <div class="hero-inner">
-        <h1>Reliable rides, 24/7</h1>
-        <p>Fixed prices. Professional drivers. Instant booking.</p>
+        <span class="hero-tag">PROFESSIONAL TAXI SERVICE</span>
+        <h1 id="hotelHeroTitle">Your Reliable Ride in Tirana</h1>
+        <p>Experience hassle-free airport transfers and city rides with fixed prices, professional drivers, and instant online booking.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#rides">Book a ride</a>
-          <a class="btn btn-ghost" href="tel:+35560000000">Call now</a>
+          <a class="btn btn-primary" href="#rides">
+            <i class="fas fa-taxi"></i> Book a Ride
+          </a>
+          <a class="btn btn-ghost" href="tel:+35560000000">
+            <i class="fas fa-phone"></i> Call Now
+          </a>
         </div>
       </div>
     </section>
 
     <section class="features" id="why-us" aria-label="Service features">
+      <h2 class="features-title">Why Choose Us</h2>
+      <div class="features-grid">
       <div class="feature">
-        <div class="feature-icon">⏱️</div>
-        <div class="feature-text">On-time pickup</div>
+          <div class="feature-icon">
+            <i class="fas fa-clock"></i>
+          </div>
+          <div class="feature-content">
+            <h3>On-time Pickup</h3>
+            <p>We value your time and ensure punctual service</p>
+          </div>
       </div>
       <div class="feature">
-        <div class="feature-icon">💳</div>
-        <div class="feature-text">Fixed transparent price</div>
+          <div class="feature-icon">
+            <i class="fas fa-tag"></i>
+          </div>
+          <div class="feature-content">
+            <h3>Fixed Pricing</h3>
+            <p>Know your fare upfront, no hidden charges</p>
+          </div>
       </div>
       <div class="feature">
-        <div class="feature-icon">🧑‍✈️</div>
-        <div class="feature-text">Professional drivers</div>
+          <div class="feature-icon">
+            <i class="fas fa-user-tie"></i>
+          </div>
+          <div class="feature-content">
+            <h3>Professional Drivers</h3>
+            <p>Experienced, vetted, and courteous drivers</p>
+          </div>
       </div>
       <div class="feature">
-        <div class="feature-icon">🕘</div>
-        <div class="feature-text">Open 24/7</div>
+          <div class="feature-icon">
+            <i class="fas fa-history"></i>
+          </div>
+          <div class="feature-content">
+            <h3>24/7 Service</h3>
+            <p>Available round the clock for your convenience</p>
+          </div>
+        </div>
       </div>
     </section>
 
     <section class="rides" id="rides">
-      <h2 class="section-title">Popular rides</h2>
+      <div class="section-header">
+        <h2 class="section-title">Popular Rides</h2>
+        <p class="section-subtitle">Choose your route or customize your own journey</p>
+      </div>
       <div class="card-grid">
         <a class="ride-card" id="card1" href="#">
           <div class="ride-header">
-            <div class="ride-icon" aria-hidden="true">🛫</div>
+            <div class="ride-icon">
+              <i class="fas fa-plane-departure"></i>
+            </div>
+            <div class="ride-content">
             <div class="ride-title" id="card1Title">Hotel → TIA Airport</div>
+              <div class="ride-description">Direct airport transfer service</div>
+            </div>
           </div>
           <div class="ride-meta">
-            <span class="badge price">1600 ALL</span>
-            <span class="muted">/ 16 EUR</span>
+            <div class="price-tag">
+              <span class="badge price" id="card1Price">1600 ALL</span>
+              <span class="price-eur" id="card1PriceEur">/ 16 EUR</span>
+            </div>
+            <div class="ride-details">
+              <span><i class="fas fa-clock"></i> 30 min</span>
+              <span><i class="fas fa-route"></i> 17 km</span>
+            </div>
           </div>
-          <div class="ride-cta">Book this ride →</div>
+          <div class="ride-cta">
+            <span>Book Now</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
         </a>
         <a class="ride-card" id="card2" href="#">
           <div class="ride-header">
-            <div class="ride-icon" aria-hidden="true">🧳</div>
+            <div class="ride-icon">
+              <i class="fas fa-plane-arrival"></i>
+            </div>
+            <div class="ride-content">
             <div class="ride-title" id="card2Title">TIA Airport → Hotel</div>
+              <div class="ride-description">Meet & greet at arrivals</div>
+            </div>
           </div>
           <div class="ride-meta">
-            <span class="badge price">1600 ALL</span>
-            <span class="muted">/ 16 EUR</span>
+            <div class="price-tag">
+              <span class="badge price" id="card2Price">1600 ALL</span>
+              <span class="price-eur" id="card2PriceEur">/ 16 EUR</span>
+            </div>
+            <div class="ride-details">
+              <span><i class="fas fa-clock"></i> 30 min</span>
+              <span><i class="fas fa-route"></i> 17 km</span>
+            </div>
           </div>
-          <div class="ride-cta">Book this ride →</div>
+          <div class="ride-cta">
+            <span>Book Now</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
         </a>
-        <a class="ride-card" id="card3" href="#">
+        <a class="ride-card custom-ride" id="card3" href="#">
           <div class="ride-header">
-            <div class="ride-icon" aria-hidden="true">📍</div>
+            <div class="ride-icon">
+              <i class="fas fa-map-marked-alt"></i>
+            </div>
+            <div class="ride-content">
             <div class="ride-title" id="card3Title">Hotel → Choose your destination</div>
+              <div class="ride-description">Choose your pickup & dropoff points</div>
+            </div>
           </div>
           <div class="ride-meta">
-            <span class="badge">You will get a price via WhatsApp</span>
+            <span class="badge custom">Flexible Route</span>
+            <div class="ride-details">
+              <span><i class="fas fa-calculator"></i> Price shown at booking</span>
+            </div>
           </div>
-          <div class="ride-cta">Choose & book →</div>
+          <div class="ride-cta">
+            <span>Plan Your Ride</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
         </a>
+      </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section id="contact" class="contact-section">
+      <div class="section-header">
+        <h2 class="section-title">Contact Us</h2>
+        <p class="section-subtitle">Available 24/7 for your convenience</p>
+      </div>
+      <div class="contact-grid">
+        <div class="contact-card">
+          <i class="fas fa-phone-alt"></i>
+          <h3>Call Us</h3>
+          <p>24/7 Direct Line</p>
+          <a href="tel:+35560000000" class="contact-btn">+355 60 000 000</a>
+        </div>
+        <div class="contact-card">
+          <i class="fab fa-whatsapp"></i>
+          <h3>WhatsApp</h3>
+          <p>Quick Response</p>
+          <a href="https://wa.me/35560000000" class="contact-btn" target="_blank" rel="noopener">Message Us</a>
+        </div>
+        <div class="contact-card">
+          <i class="far fa-envelope"></i>
+          <h3>Email</h3>
+          <p>For Inquiries</p>
+          <a href="mailto:info@taxishuttle.al" class="contact-btn">info@taxishuttle.al</a>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <div class="footer-col">
-        <div class="brand">TAXI SHUTTLE</div>
-        <small>Powered by Google Calendar • Minimal design</small>
+      <div class="footer-col brand-col">
+        <div class="brand">
+          <i class="fas fa-taxi"></i>
+          FLEX TAXI
+        </div>
+        <p class="tagline">Your Trusted Ride in Tirana</p>
+        <small class="credentials">Licensed Operator</small>
       </div>
       <div class="footer-col">
-        <a class="footer-link" href="tel:+35560000000">Call: +355 60 000 000</a>
-        <a class="footer-link" href="https://wa.me/35560000000" target="_blank" rel="noopener">WhatsApp</a>
+        <h4>Quick Links</h4>
+        <a class="footer-link" href="#rides">Book a Ride</a>
+        <a class="footer-link" href="#why-us">Why Choose Us</a>
+        <a class="footer-link" href="#contact">Contact</a>
+      </div>
+      <div class="footer-col">
+        <h4>Contact Us</h4>
+        <a class="footer-link" href="tel:+35560000000">
+          <i class="fas fa-phone"></i> +355 60 000 000
+        </a>
+        <a class="footer-link" href="https://wa.me/35560000000" target="_blank" rel="noopener">
+          <i class="fab fa-whatsapp"></i> WhatsApp
+        </a>
+        <a class="footer-link" href="mailto:info@taxishuttle.al">
+          <i class="far fa-envelope"></i> Email Us
+        </a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="footer-inner">
+        <p>&copy; 2025 Flex Taxi. All rights reserved.</p>
       </div>
     </div>
   </footer>
+
+  <a href="#rides" class="float-book-btn">
+    <i class="fas fa-taxi"></i>
+    <span>Book Now</span>
+  </a>
 
   <script src="/hotel.js" type="module"></script>
 </body>

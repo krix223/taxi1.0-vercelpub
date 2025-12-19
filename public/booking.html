@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Book a Ride • Taxi Shuttle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover" />
+  <title>Book a Ride • Flex Taxi</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,85 +11,138 @@
   <main>
     <section class="booking-card">
       <a class="breadcrumb" href="#" id="backLink" aria-label="Back to last page">← Back</a>
-      <h1>Book your ride</h1>
+      <div class="booking-header">
+        <h1>Book your ride</h1>
+        <p class="booking-subtitle">Fill in the details below to reserve your taxi</p>
+      </div>
 
       <div class="order-summary" aria-live="polite">
+        <div class="summary-header">
+          <span class="summary-icon">📋</span>
+          <span>Booking Summary</span>
+        </div>
         <div class="os-route" id="routeSummary">Pickup → Dropoff</div>
         <div class="os-meta">
-          <span id="dateSummary">Date: —</span>
-          <span>•</span>
-          <span id="timeSummary">Time: —</span>
-          <span>•</span>
-          <span id="priceSummary">Price: —</span>
+          <div class="os-item">
+            <span class="os-label">Date</span>
+            <span id="dateSummary" class="os-value">—</span>
+          </div>
+          <div class="os-item">
+            <span class="os-label">Time</span>
+            <span id="timeSummary" class="os-value">—</span>
+          </div>
+          <div class="os-item">
+            <span class="os-label">Price</span>
+            <span id="priceSummary" class="os-value">—</span>
+          </div>
+        </div>
+        <div class="os-timezone">
+          <span class="timezone-icon">🕐</span>
+          All times are in Albanian timezone (UTC+1)
         </div>
       </div>
 
-      <div class="grid">
-        <div class="field">
-          <label for="date">Choose date</label>
-          <input type="date" id="date" />
-        </div>
-        <div class="field">
-          <label for="timeSelect">Select time (24h)</label>
-          <select id="timeSelect" class="time-select"></select>
+      <div class="booking-section">
+        <h2 class="section-title">Date & Time</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="date">
+              <span class="field-icon">📅</span>
+              Choose date
+            </label>
+            <input type="date" id="date" />
+          </div>
+          <div class="field">
+            <label for="timeSelect">
+              <span class="field-icon">⏰</span>
+              Select time (24h)
+            </label>
+            <select id="timeSelect" class="time-select"></select>
+          </div>
         </div>
       </div>
 
       <form id="bookingForm" class="form">
-        <div class="grid">
-          <div class="field">
-            <label for="name">Name</label>
-            <input id="name" placeholder="Your full name" required />
-          </div>
-          <div class="field">
-            <label for="countryPrefix">Phone</label>
-            <div class="grid" style="grid-template-columns: 200px 1fr; gap:8px;">
-              <select id="countryPrefix" aria-label="Country calling code" required></select>
-              <input id="localPhone" inputmode="numeric" pattern="[0-9 ]+" placeholder="Local number" required />
+        <div class="booking-section">
+          <h2 class="section-title">Contact Information</h2>
+          <div class="grid">
+            <div class="field">
+              <label for="name">
+                <span class="field-icon">👤</span>
+                Full Name
+              </label>
+              <input id="name" placeholder="Enter your full name" required />
             </div>
-            <small class="muted">Use your country code and local number. We require international format.</small>
-          </div>
-        </div>
-        <div class="grid" style="grid-template-columns:1fr auto 1fr; gap:8px; align-items:end">
-          <div class="field">
-            <label for="pickup">Pickup</label>
-            <input id="pickup" placeholder="Address or location" required />
-          </div>
-          <div class="field" style="min-width:56px; text-align:center">
-            <label for="swapRoute" style="visibility:hidden">Swap</label>
-            <button type="button" id="swapRoute" title="Swap pickup and dropoff" aria-label="Swap pickup and dropoff" style="width:48px; height:40px; border-radius:10px; border:1px solid var(--border); background:#0c0f16; color:var(--text); cursor:pointer">⇄</button>
-          </div>
-          <div class="field">
-            <label for="dropoff">Dropoff</label>
-            <input id="dropoff" placeholder="Address or location" required />
+            <div class="field">
+              <label for="countryPrefix">
+                <span class="field-icon">📱</span>
+                WhatsApp
+              </label>
+              <div class="phone-input-group">
+                <select id="countryPrefix" aria-label="Country calling code" required></select>
+                <input id="localPhone" inputmode="numeric" pattern="[0-9 ]+" placeholder="Local number" required />
+              </div>
+              <small class="field-hint">Use your country code and local number</small>
+            </div>
           </div>
         </div>
 
-        <div class="field" id="flightField" style="display:none">
-          <label for="flightNumber" id="flightLabel">Flight number</label>
-          <input id="flightNumber" placeholder="e.g., W6 6611" />
-          <small class="muted">Required for airport pickups/dropoffs</small>
+        <div class="booking-section">
+          <h2 class="section-title">Route Details</h2>
+          <div class="grid">
+            <div class="field">
+              <label for="pickup">
+                <span class="field-icon">📍</span>
+                Pickup Location
+              </label>
+              <input id="pickup" placeholder="Enter pickup address" required />
+            </div>
+            <div class="field">
+              <label for="dropoff">
+                <span class="field-icon">🎯</span>
+                Dropoff Location
+              </label>
+              <input id="dropoff" placeholder="Enter dropoff address" required />
+            </div>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="notes">Notes (optional)</label>
-          <textarea id="notes" rows="3" placeholder="Luggage, child seat…"></textarea>
+        <div class="booking-section">
+          <div class="field" id="flightField" style="display:none">
+            <label for="flightNumber" id="flightLabel">
+              <span class="field-icon">✈️</span>
+              Flight Number
+            </label>
+            <input id="flightNumber" placeholder="e.g., W6 6611" />
+            <small class="field-hint">Required for airport pickups/dropoffs</small>
+          </div>
+
+          <div class="field">
+            <label for="notes">
+              <span class="field-icon">📝</span>
+              Additional Notes <span class="optional">(optional)</span>
+            </label>
+            <textarea id="notes" rows="3" placeholder="Special requests, luggage details, child seat needed, etc."></textarea>
+          </div>
         </div>
 
         <div class="actions">
-          <button type="submit" id="orderBtn" disabled>Order Taxi</button>
+          <button type="submit" id="orderBtn" class="submit-btn" disabled>
+            <span class="btn-text">Book Your Ride</span>
+            <span class="btn-loader" style="display:none;">⏳</span>
+          </button>
         </div>
       </form>
 
-      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="status" class="status-message" role="status" aria-live="polite"></div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
       <div class="footer-col">
-        <div class="brand">TAXI SHUTTLE</div>
-        <small>Powered by Google Calendar • Minimal design</small>
+        <div class="brand">FLEX TAXI</div>
+        <small>Minimal design</small>
       </div>
       <div class="footer-col">
         <a class="footer-link" href="tel:+35560000000">Call: +355 60 000 000</a>
