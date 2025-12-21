@@ -240,6 +240,7 @@
     let pickupMapInitialized = false;
     let dropoffMapInitialized = false;
     const TIA_AIRPORT = [41.4147, 19.7206]; // [lat, lng] for Leaflet
+    const TIA_AIRPORT_OBJ = { lat: 41.4147, lng: 19.7206 }; // Object format for distance calculation
     const DEFAULT_CENTER = [41.3236, 19.4547]; // [lat, lng] Durres center
     
     // Check if this is a Hotel X booking from index page (for distance-based pricing)
@@ -261,77 +262,88 @@
         return;
       }
       
-      // Initialize Leaflet Geocoding for search bars (OpenStreetMap Nominatim - FREE!)
-      initLeafletGeocoding();
+      // Check if this is a hotel booking (has source parameter)
+      const params = new URLSearchParams(window.location.search);
+      const sourceParam = params.get('source');
+      const isHotelBooking = sourceParam && (sourceParam.startsWith('hotel:') || sourceParam.match(/^[a-z0-9-]+$/i));
       
-      // Lock TIA Airport fields and hide maps
-      lockTIAFields();
+      // Lock TIA Airport fields FIRST (before geocoding initialization)
+      // This needs to happen after values are set from URL params
+      setTimeout(() => {
+        lockTIAFields();
+      }, 100);
       
-      // Setup toggle buttons for maps
-      const togglePickupBtn = document.getElementById('togglePickupMapBtn');
-      const toggleDropoffBtn = document.getElementById('toggleDropoffMapBtn');
-      
-      if (togglePickupBtn) {
-        togglePickupBtn.addEventListener('click', () => {
-          const mapContainer = document.getElementById('pickupMapContainer');
-          if (mapContainer.style.display === 'none') {
-            if (!pickupMapInitialized) {
-              initPickupMap();
-              pickupMapInitialized = true;
-            }
-            mapContainer.style.display = 'block';
-            document.getElementById('useCurrentLocationBtn').style.display = 'block';
-            document.getElementById('pickupHint').style.display = 'block';
-            togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
-            // Fix map size after showing
-            setTimeout(() => {
-              if (pickupMap) {
-                pickupMap.invalidateSize();
+      // Only initialize geocoding if not a hotel booking (hotels don't need maps)
+      if (!isHotelBooking) {
+        // Initialize Leaflet Geocoding for search bars (OpenStreetMap Nominatim - FREE!)
+        initLeafletGeocoding();
+        
+        // Setup toggle buttons for maps (only for non-hotel bookings)
+        const togglePickupBtn = document.getElementById('togglePickupMapBtn');
+        const toggleDropoffBtn = document.getElementById('toggleDropoffMapBtn');
+        
+        if (togglePickupBtn) {
+          togglePickupBtn.addEventListener('click', () => {
+            const mapContainer = document.getElementById('pickupMapContainer');
+            if (mapContainer.style.display === 'none') {
+              if (!pickupMapInitialized) {
+                initPickupMap();
+                pickupMapInitialized = true;
               }
-            }, 100);
-          } else {
-            mapContainer.style.display = 'none';
-            document.getElementById('useCurrentLocationBtn').style.display = 'none';
-            document.getElementById('pickupHint').style.display = 'none';
-            togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
-          }
-        });
-      }
-      
-      if (toggleDropoffBtn) {
-        toggleDropoffBtn.addEventListener('click', () => {
-          const mapContainer = document.getElementById('dropoffMapContainer');
-          if (mapContainer.style.display === 'none') {
-            if (!dropoffMapInitialized) {
-              initDropoffMap();
-              dropoffMapInitialized = true;
+              mapContainer.style.display = 'block';
+              document.getElementById('useCurrentLocationBtn').style.display = 'block';
+              document.getElementById('pickupHint').style.display = 'block';
+              togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
+              // Fix map size after showing
+              setTimeout(() => {
+                if (pickupMap) {
+                  pickupMap.invalidateSize();
+                }
+              }, 100);
+            } else {
+              mapContainer.style.display = 'none';
+              document.getElementById('useCurrentLocationBtn').style.display = 'none';
+              document.getElementById('pickupHint').style.display = 'none';
+              togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
             }
-            mapContainer.style.display = 'block';
-            document.getElementById('useCurrentLocationDropoffBtn').style.display = 'block';
-            document.getElementById('dropoffHint').style.display = 'block';
-            toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
-            // Fix map size after showing
-            setTimeout(() => {
-              if (dropoffMap) {
-                dropoffMap.invalidateSize();
-              }
-            }, 100);
-          } else {
-            mapContainer.style.display = 'none';
-            document.getElementById('useCurrentLocationDropoffBtn').style.display = 'none';
-            document.getElementById('dropoffHint').style.display = 'none';
-            toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
-          }
-        });
-      }
-      
-      // Auto-show map for Hotel X bookings
-      if (isHotelXBooking) {
-        if (pickupParam === 'Hotel X' && togglePickupBtn) {
-          togglePickupBtn.click();
+          });
         }
-        if (dropoffParam === 'Hotel X' && toggleDropoffBtn) {
-          toggleDropoffBtn.click();
+        
+        if (toggleDropoffBtn) {
+          toggleDropoffBtn.addEventListener('click', () => {
+            const mapContainer = document.getElementById('dropoffMapContainer');
+            if (mapContainer.style.display === 'none') {
+              if (!dropoffMapInitialized) {
+                initDropoffMap();
+                dropoffMapInitialized = true;
+              }
+              mapContainer.style.display = 'block';
+              document.getElementById('useCurrentLocationDropoffBtn').style.display = 'block';
+              document.getElementById('dropoffHint').style.display = 'block';
+              toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
+              // Fix map size after showing
+              setTimeout(() => {
+                if (dropoffMap) {
+                  dropoffMap.invalidateSize();
+                }
+              }, 100);
+            } else {
+              mapContainer.style.display = 'none';
+              document.getElementById('useCurrentLocationDropoffBtn').style.display = 'none';
+              document.getElementById('dropoffHint').style.display = 'none';
+              toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
+            }
+          });
+        }
+        
+        // Auto-show map for Hotel X bookings
+        if (isHotelXBooking) {
+          if (pickupParam === 'Hotel X' && togglePickupBtn) {
+            togglePickupBtn.click();
+          }
+          if (dropoffParam === 'Hotel X' && toggleDropoffBtn) {
+            toggleDropoffBtn.click();
+          }
         }
       }
     }
@@ -605,21 +617,23 @@
         distance = calculateDistance(
           selectedPickupLocation.lat,
           selectedPickupLocation.lng,
-          TIA_AIRPORT.lat,
-          TIA_AIRPORT.lng
+          TIA_AIRPORT_OBJ.lat,
+          TIA_AIRPORT_OBJ.lng
         );
       } else if (showDropoffMap && selectedDropoffLocation) {
         distance = calculateDistance(
-          TIA_AIRPORT.lat,
-          TIA_AIRPORT.lng,
+          TIA_AIRPORT_OBJ.lat,
+          TIA_AIRPORT_OBJ.lng,
           selectedDropoffLocation.lat,
           selectedDropoffLocation.lng
         );
       }
       
-      if (distance === null) return;
+      if (distance === null || isNaN(distance)) return;
       
       const priceEUR = calculatePrice(distance);
+      if (isNaN(priceEUR)) return;
+      
       const priceALL = Math.round(priceEUR * 100); // 1 EUR = 100 ALL (approximate)
       
       // Update price in summary
@@ -638,26 +652,61 @@
       const dropoffInput = document.getElementById('dropoff');
       const togglePickupBtn = document.getElementById('togglePickupMapBtn');
       const toggleDropoffBtn = document.getElementById('toggleDropoffMapBtn');
+      const pickupMapContainer = document.getElementById('pickupMapContainer');
+      const dropoffMapContainer = document.getElementById('dropoffMapContainer');
       
-      // Lock pickup if it's TIA Airport
-      if (pickupInput && pickupInput.value) {
-        const isTIA = pickupInput.value.toLowerCase().includes('tia airport') || 
-                     pickupInput.value.toLowerCase().includes('tirana international airport');
-        if (isTIA) {
+      // Check if value is TIA Airport (case insensitive)
+      const isTIAValue = (value) => {
+        if (!value) return false;
+        const lower = value.toLowerCase();
+        return lower.includes('tia airport') || 
+               lower.includes('tirana international airport') ||
+               lower === 'tia' ||
+               lower.includes('tirana airport');
+      };
+      
+      // Check if this is a hotel booking (has source parameter)
+      const params = new URLSearchParams(window.location.search);
+      const sourceParam = params.get('source');
+      const isHotelBooking = sourceParam && (sourceParam.startsWith('hotel:') || sourceParam.match(/^[a-z0-9-]+$/i));
+      
+      // Lock pickup if it's TIA Airport or a hotel booking
+      if (pickupInput) {
+        const value = pickupInput.value || '';
+        if (isTIAValue(value)) {
+          pickupInput.readOnly = true;
+          pickupInput.classList.add('readonly');
+          pickupInput.value = 'TIA Airport'; // Normalize the value
+          if (togglePickupBtn) togglePickupBtn.style.display = 'none';
+          if (pickupMapContainer) pickupMapContainer.style.display = 'none';
+          console.log('Locked pickup field: TIA Airport');
+        } else if (isHotelBooking && value && !isTIAValue(value)) {
+          // Lock hotel field for hotel bookings
           pickupInput.readOnly = true;
           pickupInput.classList.add('readonly');
           if (togglePickupBtn) togglePickupBtn.style.display = 'none';
+          if (pickupMapContainer) pickupMapContainer.style.display = 'none';
+          console.log('Locked pickup field: Hotel booking');
         }
       }
       
-      // Lock dropoff if it's TIA Airport
-      if (dropoffInput && dropoffInput.value) {
-        const isTIA = dropoffInput.value.toLowerCase().includes('tia airport') || 
-                     dropoffInput.value.toLowerCase().includes('tirana international airport');
-        if (isTIA) {
+      // Lock dropoff if it's TIA Airport or a hotel booking
+      if (dropoffInput) {
+        const value = dropoffInput.value || '';
+        if (isTIAValue(value)) {
+          dropoffInput.readOnly = true;
+          dropoffInput.classList.add('readonly');
+          dropoffInput.value = 'TIA Airport'; // Normalize the value
+          if (toggleDropoffBtn) toggleDropoffBtn.style.display = 'none';
+          if (dropoffMapContainer) dropoffMapContainer.style.display = 'none';
+          console.log('Locked dropoff field: TIA Airport');
+        } else if (isHotelBooking && value && !isTIAValue(value)) {
+          // Lock hotel field for hotel bookings
           dropoffInput.readOnly = true;
           dropoffInput.classList.add('readonly');
           if (toggleDropoffBtn) toggleDropoffBtn.style.display = 'none';
+          if (dropoffMapContainer) dropoffMapContainer.style.display = 'none';
+          console.log('Locked dropoff field: Hotel booking');
         }
       }
     }

@@ -164,25 +164,65 @@ async function init() {
   
   // Check if this is a Hotel X booking from index page (map-based pricing)
   const isHotelXBooking = (pickupParam === 'Hotel X' || dropoffParam === 'Hotel X') && !sourceParam;
+  
+  // Check if this is a hotel booking (has source parameter starting with "hotel:")
+  const isHotelBooking = sourceParam && (sourceParam.startsWith('hotel:') || sourceParam.match(/^[a-z0-9-]+$/i));
+  
+  // Helper to check if value is TIA Airport
+  const isTIA = (text) => {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    return lower.includes('tia airport') || 
+           lower.includes('tirana international airport') ||
+           lower === 'tia' ||
+           lower.includes('tirana airport');
+  };
+  
+  // Helper to lock field and hide map
+  const lockFieldAndHideMap = (inputEl, toggleBtnId, mapContainerId) => {
+    if (inputEl) {
+      inputEl.readOnly = true;
+      inputEl.classList.add('readonly');
+    }
+    const toggleBtn = document.getElementById(toggleBtnId);
+    if (toggleBtn) toggleBtn.style.display = 'none';
+    const mapContainer = document.getElementById(mapContainerId);
+    if (mapContainer) mapContainer.style.display = 'none';
+  };
 
-  if (pickupParam && pickupEl && !isHotelXBooking) pickupEl.value = pickupParam;
-  if (dropoffParam && dropoffEl) dropoffEl.value = dropoffParam;
+  // Set pickup value - always set TIA Airport, but only set Hotel X if not a Hotel X booking
+  if (pickupParam && pickupEl) {
+    if (isTIA(pickupParam)) {
+      // Always set and lock TIA Airport
+      pickupEl.value = 'TIA Airport';
+      lockFieldAndHideMap(pickupEl, 'togglePickupMapBtn', 'pickupMapContainer');
+    } else if (isHotelBooking) {
+      // For hotel bookings, lock the hotel field and hide map
+      pickupEl.value = pickupParam;
+      lockFieldAndHideMap(pickupEl, 'togglePickupMapBtn', 'pickupMapContainer');
+    } else if (!isHotelXBooking) {
+      // Only set other values if not a Hotel X booking
+      pickupEl.value = pickupParam;
+    }
+  }
+  
+  // Set dropoff value - always set TIA Airport, but only set Hotel X if not a Hotel X booking
+  if (dropoffParam && dropoffEl) {
+    if (isTIA(dropoffParam)) {
+      // Always set and lock TIA Airport
+      dropoffEl.value = 'TIA Airport';
+      lockFieldAndHideMap(dropoffEl, 'toggleDropoffMapBtn', 'dropoffMapContainer');
+    } else if (isHotelBooking) {
+      // For hotel bookings, lock the hotel field and hide map
+      dropoffEl.value = dropoffParam;
+      lockFieldAndHideMap(dropoffEl, 'toggleDropoffMapBtn', 'dropoffMapContainer');
+    } else if (!isHotelXBooking) {
+      // Only set other values if not a Hotel X booking
+      dropoffEl.value = dropoffParam;
+    }
+  }
+  
   if (flightParam && flightInput) flightInput.value = flightParam;
-
-  // Lock TIA Airport fields (readonly, no map)
-  const isTIA = (text) => text && text.toLowerCase().includes('tia airport');
-  if (pickupEl && isTIA(pickupEl.value)) {
-    pickupEl.readOnly = true;
-    pickupEl.classList.add('readonly');
-    const toggleBtn = document.getElementById('togglePickupMapBtn');
-    if (toggleBtn) toggleBtn.style.display = 'none';
-  }
-  if (dropoffEl && isTIA(dropoffEl.value)) {
-    dropoffEl.readOnly = true;
-    dropoffEl.classList.add('readonly');
-    const toggleBtn = document.getElementById('toggleDropoffMapBtn');
-    if (toggleBtn) toggleBtn.style.display = 'none';
-  }
 
   // Show & require flight number when airport involved
   const textIncludesAirport = (txt) => (txt || '').toLowerCase().includes('airport');
