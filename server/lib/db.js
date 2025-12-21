@@ -327,7 +327,7 @@ export function listBookingsInRange(fromDate, toDate, includePastBookings = fals
 
   // Get bookings for the date range
   const rows = db.prepare(`
-    SELECT b.*, d.name AS driverName, d.phone AS driverPhone
+    SELECT b.*, d.name AS driverName, d.phone AS driverPhone, d.car AS driverCar, d.carPlate AS driverCarPlate
     FROM bookings b
     LEFT JOIN drivers d ON d.id = b.driverId
     WHERE b.date >= @fromDate AND b.date <= @toDate

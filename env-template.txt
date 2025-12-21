@@ -12,6 +12,11 @@ NODE_ENV=development
 # Leave empty for development (allows all), set in production
 ALLOWED_ORIGINS=
 
+# CAPTCHA Protection (Cloudflare Turnstile or Google reCAPTCHA)
+# Get keys from: https://dash.cloudflare.com/ (Turnstile) or https://www.google.com/recaptcha/admin (reCAPTCHA)
+CAPTCHA_SECRET_KEY=your_captcha_secret_key
+CAPTCHA_SITE_KEY=your_captcha_site_key
+
 # ============================================
 # ADMIN AUTHENTICATION (REQUIRED)
 # ============================================

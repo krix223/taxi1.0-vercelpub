@@ -10,6 +10,7 @@ import { getAvailableSlots, createBooking, deleteCalendarEvent, tagEventWithRese
 import { sendTelegramNotification, sendReminderNotification, sendTelegramText, deleteTelegramMessage, getTelegramCredentials } from './lib/telegram.js';
 import { CONFIG } from './lib/config.js';
 import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, updateBookingEvent, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking } from './lib/db.js';
+import { sanitizeString, validatePhone, validateDate, validateTime, escapeHtml, validateOrigin, calculatePrice, logSecurityEvent } from './lib/security.js';
 
 dotenv.config();
 
@@ -51,8 +52,8 @@ function safeErrorResponse(res, statusCode, message, internalError = null) {
 
 // Security: Rate limiting for API endpoints
 const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW = 15 * 60 * 1000; // 15 minutes
-const RATE_LIMIT_MAX_BOOKING = 5; // Max 5 bookings per 15 minutes per IP
+const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour (changed from 15 minutes)
+const RATE_LIMIT_MAX_BOOKING = 100; // Max 100 bookings per hour per IP (changed from 5 per 15 min)
 const RATE_LIMIT_MAX_API = 60; // Max 60 requests per minute per IP for other endpoints
 const RATE_LIMIT_API_WINDOW = 60 * 1000; // 1 minute
 
@@ -69,8 +70,9 @@ function rateLimitMiddleware(req, res, next) {
     if (record) {
       record.requests = record.requests.filter(time => now - time < RATE_LIMIT_WINDOW);
       if (record.requests.length >= RATE_LIMIT_MAX_BOOKING) {
+        logSecurityEvent(req, 'rate_limit_exceeded', { endpoint: '/api/book', attempts: record.requests.length });
         return res.status(429).json({ 
-          error: 'Too many requests. Please wait a few minutes before booking again.' 
+          error: 'Too many booking requests. Please wait before booking again.' 
         });
       }
       record.requests.push(now);
@@ -164,8 +166,8 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   
   // Content Security Policy
-  // Allow Font Awesome from CDN (cdnjs.cloudflare.com) and their font files
-  const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https:; font-src 'self' data: https://cdnjs.cloudflare.com https://use.fontawesome.com; connect-src 'self'; frame-ancestors 'none';";
+  // Allow Font Awesome from CDN, Cloudflare Turnstile, and reCAPTCHA
+  const csp = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https:; font-src 'self' data: https://cdnjs.cloudflare.com https://use.fontawesome.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; frame-src https://challenges.cloudflare.com https://www.google.com; frame-ancestors 'none';";
   res.setHeader('Content-Security-Policy', csp);
   
   // Only set HSTS in production with HTTPS
@@ -624,36 +626,170 @@ app.get('/api/availability', async (req, res) => {
 });
 
 // Create a booking (taxi order)
-app.post('/api/book', async (req, res) => {
+// CSRF protection middleware for booking endpoint
+function csrfProtection(req, res, next) {
+  // Skip CSRF in development for testing
+  if (NODE_ENV === 'development') {
+    return next();
+  }
+  
+  // Validate Origin/Referer
+  if (allowedOrigins && allowedOrigins.length > 0 && allowedOrigins !== null) {
+    if (!validateOrigin(req, allowedOrigins)) {
+      logSecurityEvent(req, 'csrf_validation_failed', { origin: req.get('origin'), referer: req.get('referer') });
+      return res.status(403).json({ error: 'Request origin validation failed' });
+    }
+  }
+  
+  next();
+}
+
+// CAPTCHA verification (Cloudflare Turnstile or reCAPTCHA)
+async function verifyCaptcha(captchaToken, captchaType = 'turnstile') {
+  if (!captchaToken) return false;
+  
+  // If CAPTCHA is not configured, allow in development
+  const captchaSecret = process.env.CAPTCHA_SECRET_KEY;
+  if (!captchaSecret && NODE_ENV === 'development') {
+    return true; // Skip in dev if not configured
+  }
+  if (!captchaSecret) {
+    return false;
+  }
+  
   try {
-    const { name, phone, date, time, pickup, dropoff, notes, flightNumber, source } = req.body || {};
+    if (captchaType === 'turnstile') {
+      // Cloudflare Turnstile verification
+      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          secret: captchaSecret,
+          response: captchaToken,
+        }),
+      });
+      const data = await response.json();
+      return data.success === true;
+    } else if (captchaType === 'recaptcha') {
+      // Google reCAPTCHA v3 verification
+      const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `secret=${captchaSecret}&response=${captchaToken}`,
+      });
+      const data = await response.json();
+      return data.success === true && data.score > 0.5; // Require score > 0.5
+    }
+  } catch (e) {
+    console.error('[CAPTCHA] Verification failed:', e.message);
+    return false;
+  }
+  
+  return false;
+}
+
+app.post('/api/book', csrfProtection, async (req, res) => {
+  try {
+    const ip = req.ip || req.connection.remoteAddress || 'unknown';
+    const userAgent = req.get('user-agent') || 'unknown';
     
-    // Input validation
+    // Log booking attempt
+    logSecurityEvent(req, 'booking_attempt', {});
+    
+    // Extract and validate CAPTCHA token
+    const { name, phone, date, time, pickup, dropoff, notes, flightNumber, source, captchaToken, captchaType } = req.body || {};
+    
+    // Verify CAPTCHA (required in production)
+    if (NODE_ENV === 'production' || process.env.CAPTCHA_SECRET_KEY) {
+      const captchaValid = await verifyCaptcha(captchaToken, captchaType || 'turnstile');
+      if (!captchaValid) {
+        logSecurityEvent(req, 'captcha_verification_failed', {});
+        return res.status(400).json({ error: 'CAPTCHA verification failed. Please try again.' });
+      }
+    }
+    
+    // Input validation - check required fields
     if (!name || !phone || !date || !time || !pickup || !dropoff) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'missing_fields' });
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
-    // Sanitize inputs (basic)
-    const sanitizedName = String(name).trim().substring(0, 100);
-    const sanitizedPickup = String(pickup).trim().substring(0, 200);
-    const sanitizedDropoff = String(dropoff).trim().substring(0, 200);
-    const sanitizedNotes = notes ? String(notes).trim().substring(0, 500) : null;
-    const sanitizedFlight = flightNumber ? String(flightNumber).trim().substring(0, 20) : null;
+    // Sanitize and validate all inputs
+    const sanitizedName = sanitizeString(name, 100);
+    const sanitizedPickup = sanitizeString(pickup, 200);
+    const sanitizedDropoff = sanitizeString(dropoff, 200);
+    const sanitizedNotes = notes ? sanitizeString(notes, 300) : null; // Max 300 chars for notes
+    const sanitizedFlight = flightNumber ? sanitizeString(flightNumber, 20) : null;
     
-    if (!sanitizedName || !sanitizedPickup || !sanitizedDropoff) {
-      return res.status(400).json({ error: 'Invalid input data' });
+    // Validate sanitized inputs
+    if (!sanitizedName || sanitizedName.length < 2) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_name' });
+      return res.status(400).json({ error: 'Invalid name (must be at least 2 characters)' });
     }
-
-    // Basic E.164 validation for phone number
-    const e164 = /^\+[1-9]\d{6,14}$/;
-    if (!e164.test(String(phone))) {
+    
+    if (!sanitizedPickup || sanitizedPickup.length < 3) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_pickup' });
+      return res.status(400).json({ error: 'Invalid pickup location' });
+    }
+    
+    if (!sanitizedDropoff || sanitizedDropoff.length < 3) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_dropoff' });
+      return res.status(400).json({ error: 'Invalid dropoff location' });
+    }
+    
+    // Validate phone number
+    if (!validatePhone(phone)) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_phone' });
       return res.status(400).json({ error: 'Invalid phone number format. Use international format like +3556xxxxxxx' });
     }
+    
+    // Validate date
+    if (!validateDate(date)) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_date' });
+      return res.status(400).json({ error: 'Invalid date format' });
+    }
+    
+    // Validate time
+    if (!validateTime(time)) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'invalid_time' });
+      return res.status(400).json({ error: 'Invalid time format' });
+    }
+    
+    // Check if date is in the past
+    const bookingDate = new Date(date + 'T00:00:00Z');
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    if (bookingDate < today) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'past_date' });
+      return res.status(400).json({ error: 'Cannot book for past dates' });
+    }
 
+    // Airport validation
     const involvesAirport = sanitizedPickup.toLowerCase().includes('airport') || sanitizedDropoff.toLowerCase().includes('airport');
     if (involvesAirport && !sanitizedFlight) {
+      logSecurityEvent(req, 'booking_validation_failed', { reason: 'missing_flight' });
       return res.status(400).json({ error: 'Flight number is required for airport rides' });
     }
+    
+    // Calculate price server-side (NEVER trust client input)
+    // Extract hotel slug from source field (format: "hotel:x1" or just "x1")
+    let hotelSlug = null;
+    if (source) {
+      // Remove "hotel:" prefix if present
+      hotelSlug = source.startsWith('hotel:') ? source.substring(6) : source;
+      // Sanitize hotel slug (only allow alphanumeric and hyphens)
+      hotelSlug = hotelSlug.replace(/[^a-z0-9-]/gi, '').toLowerCase();
+      if (hotelSlug.length === 0) hotelSlug = null;
+    }
+    
+    // Use hotel-specific price if hotel slug is provided
+    const calculatedPrice = calculatePrice(
+      sanitizedPickup, 
+      sanitizedDropoff, 
+      CONFIG.PRICE_LABEL,
+      hotelSlug,
+      getHotelBySlug // Pass the function to get hotel by slug
+    );
 
     // Compute start/end ISO times in UTC based on SLOT_MINUTES
     const [hh, mm] = String(time).split(':').map(Number);
@@ -723,9 +859,37 @@ app.post('/api/book', async (req, res) => {
     } catch (e) {
       console.warn('Telegram notification failed:', e.message || e);
     }
+    
+    // Log successful booking
+    logSecurityEvent(req, 'booking_success', {
+      bookingId: id,
+      orderId,
+      name: sanitizedName,
+      phone: phone.substring(0, 4) + '***', // Partially mask phone for privacy
+      pickup: sanitizedPickup,
+      dropoff: sanitizedDropoff,
+      calculatedPrice,
+    });
 
-    res.json({ ok: true, id, orderId, eventId, htmlLink, cancelToken });
+    // TODO: Implement booking confirmation verification via WhatsApp/SMS
+    // For now, booking is immediately confirmed
+    // In production, you should:
+    // 1. Send verification code to phone via SMS/WhatsApp
+    // 2. Require user to confirm before booking is finalized
+    // 3. Set booking status to 'pending_confirmation' initially
+    
+    res.json({ 
+      ok: true, 
+      id, 
+      orderId, 
+      eventId, 
+      htmlLink, 
+      cancelToken,
+      price: calculatedPrice, // Return calculated price
+      message: 'Booking created successfully. Confirmation will be sent shortly.' 
+    });
   } catch (err) {
+    logSecurityEvent(req, 'booking_error', { error: err.message });
     safeErrorResponse(res, 500, 'Failed to create booking', err);
   }
 });
@@ -1414,8 +1578,10 @@ app.get('/api/admin/health', requireAdmin, (req, res) => {
   }
 });
 
-// CORS debug endpoint (public, no auth required)
+// CORS debug endpoint (public, no auth required - disable in production if desired)
 app.get('/api/debug/cors', (req, res) => {
+  // Optional: Disable in production by uncommenting:
+  // if (NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' });
   try {
     const origin = req.get('origin') || req.get('referer') || 'none';
     res.json({
@@ -1433,7 +1599,10 @@ app.get('/api/debug/cors', (req, res) => {
 });
 
 // Debug endpoint to check environment variables (public, no auth - for troubleshooting)
+// WARNING: This exposes environment variable names (not values) - disable in production if desired
 app.get('/api/debug/env', (req, res) => {
+  // Optional: Disable in production by uncommenting:
+  // if (NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' });
   try {
     // Don't expose sensitive values, just check if they're set
     res.json({
@@ -1695,19 +1864,13 @@ setInterval(checkAndSendReminders, 5 * 60 * 1000); // 5 minutes
 // Also run immediately on startup (after a short delay to let server initialize)
 setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
 
-// Export for Vercel serverless functions
-export default app;
-
-// Only start server if not in serverless environment
-if (process.env.VERCEL !== '1') {
-  app.listen(PORT, () => {
-    console.log(`\n🚕 Flex Taxi`);
-    console.log(`   Environment: ${NODE_ENV}`);
-    console.log(`   Server running on http://localhost:${PORT}`);
-    console.log(`   Health check: http://localhost:${PORT}/api/health`);
-    if (NODE_ENV === 'production') {
-      console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
-    }
-    console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
-  });
-}
+app.listen(PORT, () => {
+  console.log(`\n🚕 Flex Taxi`);
+  console.log(`   Environment: ${NODE_ENV}`);
+  console.log(`   Server running on http://localhost:${PORT}`);
+  console.log(`   Health check: http://localhost:${PORT}/api/health`);
+  if (NODE_ENV === 'production') {
+    console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
+  }
+  console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
+});

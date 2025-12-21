@@ -1980,8 +1980,32 @@
       const fragment = document.createDocumentFragment();
       dayBookings.forEach((bk) => {
       const el = document.createElement('div');
-      el.className = `booking ${bk.status}`;
-        el.title = `${bk.time} ${bk.pickup} → ${bk.dropoff}${bk.driverName ? ` - ${bk.driverName}` : ''}`;
+      
+      // Determine color class based on driver assignment and confirmation
+      // Red: no driver AND not confirmed
+      // Orange: has driver OR confirmed (but not both)
+      // Green: confirmed AND has driver
+      let statusClass = '';
+      if (bk.status === 'cancelled') {
+        statusClass = 'cancelled';
+      } else if (bk.status === 'completed') {
+        statusClass = 'completed';
+      } else {
+        // For active bookings, check driver and confirmation
+        const hasDriver = !!bk.driverId;
+        const isConfirmed = !!bk.reservationNumber;
+        
+        if (!hasDriver && !isConfirmed) {
+          statusClass = 'status-red'; // Red: no driver, not confirmed
+        } else if (hasDriver && isConfirmed) {
+          statusClass = 'status-green'; // Green: has driver and confirmed
+        } else {
+          statusClass = 'status-orange'; // Orange: has driver OR confirmed (but not both)
+        }
+      }
+      
+      el.className = `booking ${bk.status} ${statusClass}`;
+        el.title = `${bk.time} ${bk.pickup} → ${bk.dropoff}${bk.driverName ? ` - ${bk.driverName}` : ''}${bk.reservationNumber ? ` [${bk.reservationNumber}]` : ''}`;
         el.textContent = `${bk.time} ${escapeHtml(bk.pickup)}${bk.dropoff ? ` → ${escapeHtml(bk.dropoff)}` : ''}`;
         // Use event delegation instead of individual listeners
         el.setAttribute('data-booking-id', bk.id);
@@ -2407,6 +2431,54 @@
           modal.close();
         }catch(e){ showToast(e.message || 'Failed to cancel', 'error'); }
         finally { cancelBookingBtn.disabled = false; saveAssignBtn.disabled = false; markCompletedBtn.disabled = false; }
+      };
+    }
+
+    // WhatsApp button - send message to passenger
+    if (whatsappContactBtn) {
+      whatsappContactBtn.onclick = () => {
+        if (!bk.phone) {
+          showToast('Phone number not available', 'error');
+          return;
+        }
+        
+        // Format phone number (remove all non-digits)
+        let phoneNumber = bk.phone.replace(/\D/g, '');
+        // If doesn't start with country code, assume Albania +355
+        if (!phoneNumber.startsWith('355') && phoneNumber.length < 12) {
+          phoneNumber = '355' + phoneNumber;
+        }
+        
+        // Create WhatsApp message with booking details
+        let message = `Hello ${bk.name || 'there'},\n\n`;
+        message += `Your taxi booking details:\n\n`;
+        message += `📅 Date: ${dateFormatted}\n`;
+        message += `⏰ Time: ${bk.time || 'N/A'}\n`;
+        message += `📍 Pickup: ${bk.pickup || 'N/A'}\n`;
+        message += `📍 Dropoff: ${bk.dropoff || 'N/A'}\n`;
+        if (bk.reservationNumber) {
+          message += `🔖 Reservation: ${bk.reservationNumber}\n`;
+        }
+        if (bk.orderId) {
+          message += `📋 Order ID: ${bk.orderId}\n`;
+        }
+        if (bk.flightNumber) {
+          message += `✈️ Flight: ${bk.flightNumber}\n`;
+        }
+        if (bk.driverName) {
+          message += `👤 Driver: ${bk.driverName}\n`;
+          // Add car type and plate if available
+          if (bk.driverCar) {
+            message += `🚗 Car: ${bk.driverCar}\n`;
+          }
+          if (bk.driverCarPlate) {
+            message += `🔢 Plate: ${bk.driverCarPlate}\n`;
+          }
+        }
+        message += `\nThank you for choosing Flex Taxi!`;
+        
+        const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
+        window.open(whatsappUrl, '_blank');
       };
     }
 
