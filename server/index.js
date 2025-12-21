@@ -114,10 +114,17 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // CORS configuration - more secure for production
 const allowedOrigins = process.env.ALLOWED_ORIGINS 
-  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(o => o.length > 0)
   : NODE_ENV === 'production' 
     ? [] // Must be set in production
     : null; // null means allow all in development
+
+// Log CORS configuration on startup
+console.log('[CORS] Configuration:', {
+  NODE_ENV,
+  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || '(not set)',
+  allowedOrigins: allowedOrigins === null ? 'ALL (development)' : allowedOrigins.length === 0 ? 'NONE (will block all)' : allowedOrigins
+});
 
 app.use(cors({
   origin: function (origin, callback) {
@@ -134,6 +141,8 @@ app.use(cors({
       callback(null, true);
     } else {
       console.warn(`[CORS] Blocked origin: ${origin}`);
+      console.warn(`[CORS] Allowed origins:`, allowedOrigins);
+      console.warn(`[CORS] Origin match check:`, allowedOrigins.map(o => `"${o}" === "${origin}" ? ${o === origin}`));
       callback(new Error('Not allowed by CORS'));
     }
   },
@@ -1381,6 +1390,24 @@ app.get('/api/admin/health', requireAdmin, (req, res) => {
     });
   } catch (e) {
     res.status(500).json({ error: 'Failed to get health status' });
+  }
+});
+
+// CORS debug endpoint (public, no auth required)
+app.get('/api/debug/cors', (req, res) => {
+  try {
+    const origin = req.get('origin') || req.get('referer') || 'none';
+    res.json({
+      ok: true,
+      NODE_ENV,
+      ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || '(not set)',
+      allowedOrigins: allowedOrigins === null ? 'ALL (development mode)' : allowedOrigins,
+      currentOrigin: origin,
+      isAllowed: allowedOrigins === null || allowedOrigins.length === 0 || allowedOrigins.includes(origin),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to get CORS debug info' });
   }
 });
 
