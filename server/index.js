@@ -1864,13 +1864,32 @@ setInterval(checkAndSendReminders, 5 * 60 * 1000); // 5 minutes
 // Also run immediately on startup (after a short delay to let server initialize)
 setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
 
-app.listen(PORT, () => {
+// Listen on 0.0.0.0 to accept connections from Railway/external hosts
+const HOST = process.env.HOST || '0.0.0.0';
+app.listen(PORT, HOST, () => {
   console.log(`\n🚕 Flex Taxi`);
   console.log(`   Environment: ${NODE_ENV}`);
-  console.log(`   Server running on http://localhost:${PORT}`);
-  console.log(`   Health check: http://localhost:${PORT}/api/health`);
+  console.log(`   Server running on http://${HOST}:${PORT}`);
+  console.log(`   Health check: http://${HOST}:${PORT}/api/health`);
   if (NODE_ENV === 'production') {
     console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
   }
   console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
+});
+
+// Handle uncaught errors to prevent crashes
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+  // Don't exit in production, let Railway handle restarts
+  if (NODE_ENV !== 'production') {
+    process.exit(1);
+  }
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  // Don't exit in production, let Railway handle restarts
+  if (NODE_ENV !== 'production') {
+    process.exit(1);
+  }
 });
