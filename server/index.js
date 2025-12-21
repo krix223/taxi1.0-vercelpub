@@ -163,11 +163,11 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=()');
   
   // Content Security Policy
-  // Allow Font Awesome from CDN, Cloudflare Turnstile, and reCAPTCHA
-  const csp = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https:; font-src 'self' data: https://cdnjs.cloudflare.com https://use.fontawesome.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; frame-src https://challenges.cloudflare.com https://www.google.com; frame-ancestors 'none';";
+  // Allow Font Awesome from CDN, Cloudflare Turnstile, reCAPTCHA, and Leaflet/OpenStreetMap
+  const csp = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com https://unpkg.com https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com; img-src 'self' data: https: blob:; font-src 'self' data: https://cdnjs.cloudflare.com https://use.fontawesome.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com; frame-src https://challenges.cloudflare.com https://www.google.com; frame-ancestors 'none';";
   res.setHeader('Content-Security-Policy', csp);
   
   // Only set HSTS in production with HTTPS
@@ -845,14 +845,13 @@ app.post('/api/book', csrfProtection, async (req, res) => {
     const justCreated = getBookingById(id);
     const orderId = justCreated?.orderId || null;
 
-
     // Send Telegram notification for new booking
     try {
       await sendTelegramNotification({
         type: 'new_booking',
         booking: justCreated,
         orderId,
-        eventId,
+        eventId: null, // Calendar event ID (not used currently)
       });
     } catch (e) {
       console.warn('Telegram notification failed:', e.message || e);
@@ -880,8 +879,8 @@ app.post('/api/book', csrfProtection, async (req, res) => {
       ok: true, 
       id, 
       orderId, 
-      eventId, 
-      htmlLink, 
+      eventId: null, // Calendar event ID (not used currently)
+      htmlLink: null, // Calendar HTML link (not used currently)
       cancelToken,
       price: calculatedPrice, // Return calculated price
       message: 'Booking created successfully. Confirmation will be sent shortly.' 

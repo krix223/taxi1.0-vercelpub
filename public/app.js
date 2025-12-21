@@ -155,18 +155,34 @@ async function init() {
   const pickupParam = params.get('pickup');
   const dropoffParam = params.get('dropoff');
   const flightParam = params.get('flightNumber');
+  const sourceParam = params.get('source');
   const pickupEl = document.getElementById('pickup');
   const dropoffEl = document.getElementById('dropoff');
   const flightField = document.getElementById('flightField');
   const flightInput = document.getElementById('flightNumber');
   const flightLabel = document.getElementById('flightLabel');
+  
+  // Check if this is a Hotel X booking from index page (map-based pricing)
+  const isHotelXBooking = (pickupParam === 'Hotel X' || dropoffParam === 'Hotel X') && !sourceParam;
 
-  if (pickupParam && pickupEl) pickupEl.value = pickupParam;
+  if (pickupParam && pickupEl && !isHotelXBooking) pickupEl.value = pickupParam;
   if (dropoffParam && dropoffEl) dropoffEl.value = dropoffParam;
   if (flightParam && flightInput) flightInput.value = flightParam;
 
-  // Allow editing even when prefilled by links (Hotel ↔ Airport)
-  // No readOnly lock — users can change pickup and destination freely.
+  // Lock TIA Airport fields (readonly, no map)
+  const isTIA = (text) => text && text.toLowerCase().includes('tia airport');
+  if (pickupEl && isTIA(pickupEl.value)) {
+    pickupEl.readOnly = true;
+    pickupEl.classList.add('readonly');
+    const toggleBtn = document.getElementById('togglePickupMapBtn');
+    if (toggleBtn) toggleBtn.style.display = 'none';
+  }
+  if (dropoffEl && isTIA(dropoffEl.value)) {
+    dropoffEl.readOnly = true;
+    dropoffEl.classList.add('readonly');
+    const toggleBtn = document.getElementById('toggleDropoffMapBtn');
+    if (toggleBtn) toggleBtn.style.display = 'none';
+  }
 
   // Show & require flight number when airport involved
   const textIncludesAirport = (txt) => (txt || '').toLowerCase().includes('airport');
@@ -191,7 +207,14 @@ async function init() {
   // Update dynamically when user edits locations
   [pickupEl, dropoffEl].forEach((el) => {
     if (!el) return;
-    el.addEventListener('input', () => { setFlightVisibility(); setSummary(); });
+    el.addEventListener('input', () => { 
+      setFlightVisibility(); 
+      // If map-based pricing is active, recalculate price
+      if (window.updatePrice && isHotelXBooking) {
+        window.updatePrice();
+      }
+      setSummary(); 
+    });
   });
 
   // Swap button removed - users can manually edit if needed
@@ -308,8 +331,17 @@ function setSummary() {
     const formattedTime = formatTimeForAlbania(selectedTime);
     timeSummaryEl.textContent = `Time: ${formattedTime}`;
   }
-  if (priceSummaryEl) priceSummaryEl.textContent = `Price: ${currentPrice || '—'}`;
+  
+  // Use calculated price from map if available (for Hotel X bookings)
+  let displayPrice = currentPrice || '—';
+  if (window.calculatedPrice) {
+    displayPrice = window.calculatedPrice;
+  }
+  if (priceSummaryEl) priceSummaryEl.textContent = `Price: ${displayPrice}`;
 }
+
+// Make setSummary available globally for map script
+window.setSummary = setSummary;
 
 async function loadAvailability() {
   // Save the currently selected time before clearing

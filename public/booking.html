@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover" />
   <title>Book a Ride • Flex Taxi</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Leaflet (OpenStreetMap) - Completely FREE, no API key needed -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
 
@@ -90,19 +94,45 @@
         <div class="booking-section">
           <h2 class="section-title">Route Details</h2>
           <div class="grid">
-            <div class="field">
+            <div class="field" id="pickupField">
               <label for="pickup">
                 <span class="field-icon">📍</span>
                 Pickup Location
               </label>
-              <input id="pickup" placeholder="Enter pickup address" required />
+              <div class="search-input-wrapper" id="pickupGeocoderContainer">
+                <i class="fas fa-search search-icon"></i>
+                <input id="pickup" class="search-input" placeholder="Search for pickup address" required />
+              </div>
+              <button type="button" id="togglePickupMapBtn" class="map-toggle-btn" style="margin-top:8px; padding:10px 16px; background:var(--card-elevated); border:1px solid var(--border); border-radius:8px; color:var(--text); cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; justify-content:center; gap:8px;">
+                <i class="fas fa-map-marked-alt"></i> <span>Show Map</span>
+              </button>
+              <div id="pickupMapContainer" style="display:none; margin-top:12px; height:300px; border-radius:12px; overflow:hidden; border:1px solid var(--border);">
+                <div id="pickupMap" style="width:100%; height:100%;"></div>
+              </div>
+              <button type="button" id="useCurrentLocationBtn" style="display:none; margin-top:8px; padding:10px 16px; background:var(--card-elevated); border:1px solid var(--border); border-radius:8px; color:var(--text); cursor:pointer; font-size:14px; width:100%;">
+                <i class="fas fa-crosshairs"></i> Use Current Location
+              </button>
+              <small class="field-hint" id="pickupHint" style="display:none;">Click on the map or use your current location to set pickup point</small>
             </div>
-            <div class="field">
+            <div class="field" id="dropoffField">
               <label for="dropoff">
                 <span class="field-icon">🎯</span>
                 Dropoff Location
               </label>
-              <input id="dropoff" placeholder="Enter dropoff address" required />
+              <div class="search-input-wrapper" id="dropoffGeocoderContainer">
+                <i class="fas fa-search search-icon"></i>
+                <input id="dropoff" class="search-input" placeholder="Search for dropoff address" required />
+              </div>
+              <button type="button" id="toggleDropoffMapBtn" class="map-toggle-btn" style="margin-top:8px; padding:10px 16px; background:var(--card-elevated); border:1px solid var(--border); border-radius:8px; color:var(--text); cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; justify-content:center; gap:8px;">
+                <i class="fas fa-map-marked-alt"></i> <span>Show Map</span>
+              </button>
+              <div id="dropoffMapContainer" style="display:none; margin-top:12px; height:300px; border-radius:12px; overflow:hidden; border:1px solid var(--border);">
+                <div id="dropoffMap" style="width:100%; height:100%;"></div>
+              </div>
+              <button type="button" id="useCurrentLocationDropoffBtn" style="display:none; margin-top:8px; padding:10px 16px; background:var(--card-elevated); border:1px solid var(--border); border-radius:8px; color:var(--text); cursor:pointer; font-size:14px; width:100%;">
+                <i class="fas fa-crosshairs"></i> Use Current Location
+              </button>
+              <small class="field-hint" id="dropoffHint" style="display:none;">Click on the map or use your current location to set dropoff point</small>
             </div>
           </div>
         </div>
@@ -201,5 +231,570 @@
   </div>
 
   <script src="/app.js" type="module"></script>
+  <script>
+    // Leaflet (OpenStreetMap) initialization - 100% FREE, no API key needed!
+    let pickupMap, pickupMarker, dropoffMap, dropoffMarker;
+    let pickupGeocoder, dropoffGeocoder;
+    let selectedPickupLocation = null;
+    let selectedDropoffLocation = null;
+    let pickupMapInitialized = false;
+    let dropoffMapInitialized = false;
+    const TIA_AIRPORT = [41.4147, 19.7206]; // [lat, lng] for Leaflet
+    const DEFAULT_CENTER = [41.3236, 19.4547]; // [lat, lng] Durres center
+    
+    // Check if this is a Hotel X booking from index page (for distance-based pricing)
+    const params = new URLSearchParams(window.location.search);
+    const pickupParam = params.get('pickup');
+    const dropoffParam = params.get('dropoff');
+    const sourceParam = params.get('source');
+    const isHotelXBooking = (pickupParam === 'Hotel X' || dropoffParam === 'Hotel X') && !sourceParam;
+    // Track which map is active for Hotel X bookings (for distance-based pricing)
+    let showPickupMap = isHotelXBooking && pickupParam === 'Hotel X';
+    let showDropoffMap = isHotelXBooking && dropoffParam === 'Hotel X';
+    
+    function initMap() {
+      console.log('initMap called');
+      
+      // Check if Leaflet is loaded
+      if (typeof L === 'undefined') {
+        console.error('Leaflet library not loaded!');
+        return;
+      }
+      
+      // Initialize Leaflet Geocoding for search bars (OpenStreetMap Nominatim - FREE!)
+      initLeafletGeocoding();
+      
+      // Lock TIA Airport fields and hide maps
+      lockTIAFields();
+      
+      // Setup toggle buttons for maps
+      const togglePickupBtn = document.getElementById('togglePickupMapBtn');
+      const toggleDropoffBtn = document.getElementById('toggleDropoffMapBtn');
+      
+      if (togglePickupBtn) {
+        togglePickupBtn.addEventListener('click', () => {
+          const mapContainer = document.getElementById('pickupMapContainer');
+          if (mapContainer.style.display === 'none') {
+            if (!pickupMapInitialized) {
+              initPickupMap();
+              pickupMapInitialized = true;
+            }
+            mapContainer.style.display = 'block';
+            document.getElementById('useCurrentLocationBtn').style.display = 'block';
+            document.getElementById('pickupHint').style.display = 'block';
+            togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
+            // Fix map size after showing
+            setTimeout(() => {
+              if (pickupMap) {
+                pickupMap.invalidateSize();
+              }
+            }, 100);
+          } else {
+            mapContainer.style.display = 'none';
+            document.getElementById('useCurrentLocationBtn').style.display = 'none';
+            document.getElementById('pickupHint').style.display = 'none';
+            togglePickupBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
+          }
+        });
+      }
+      
+      if (toggleDropoffBtn) {
+        toggleDropoffBtn.addEventListener('click', () => {
+          const mapContainer = document.getElementById('dropoffMapContainer');
+          if (mapContainer.style.display === 'none') {
+            if (!dropoffMapInitialized) {
+              initDropoffMap();
+              dropoffMapInitialized = true;
+            }
+            mapContainer.style.display = 'block';
+            document.getElementById('useCurrentLocationDropoffBtn').style.display = 'block';
+            document.getElementById('dropoffHint').style.display = 'block';
+            toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Hide Map</span>';
+            // Fix map size after showing
+            setTimeout(() => {
+              if (dropoffMap) {
+                dropoffMap.invalidateSize();
+              }
+            }, 100);
+          } else {
+            mapContainer.style.display = 'none';
+            document.getElementById('useCurrentLocationDropoffBtn').style.display = 'none';
+            document.getElementById('dropoffHint').style.display = 'none';
+            toggleDropoffBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> <span>Show Map</span>';
+          }
+        });
+      }
+      
+      // Auto-show map for Hotel X bookings
+      if (isHotelXBooking) {
+        if (pickupParam === 'Hotel X' && togglePickupBtn) {
+          togglePickupBtn.click();
+        }
+        if (dropoffParam === 'Hotel X' && toggleDropoffBtn) {
+          toggleDropoffBtn.click();
+        }
+      }
+    }
+    
+    function initPickupMap() {
+      const mapContainer = document.getElementById('pickupMapContainer');
+      const pickupInput = document.getElementById('pickup');
+      const useCurrentLocationBtn = document.getElementById('useCurrentLocationBtn');
+      const pickupHint = document.getElementById('pickupHint');
+      
+      if (!mapContainer || !pickupInput) return;
+      
+      // Determine center based on context
+      const center = isHotelXBooking && pickupParam === 'Hotel X' ? TIA_AIRPORT : DEFAULT_CENTER;
+      
+      // Initialize Leaflet map with OpenStreetMap tiles (FREE!)
+      pickupMap = L.map('pickupMap', {
+        center: center,
+        zoom: 13,
+        zoomControl: false  // We'll add it manually with better positioning
+      });
+      
+      // Add zoom control in bottom right, but with lower z-index
+      L.control.zoom({
+        position: 'bottomright'
+      }).addTo(pickupMap);
+      
+      // Add OpenStreetMap tile layer (FREE, no API key needed!)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19
+      }).addTo(pickupMap);
+      
+      // Add TIA Airport marker if relevant
+      if (isHotelXBooking && pickupParam === 'Hotel X') {
+        L.marker(TIA_AIRPORT, {
+          icon: L.divIcon({
+            className: 'tia-marker',
+            html: '✈️',
+            iconSize: [32, 32]
+          })
+        }).bindPopup('TIA Airport').addTo(pickupMap);
+      }
+      
+      // Create draggable marker for pickup location
+      pickupMarker = L.marker(center, {
+        draggable: true,
+        icon: L.divIcon({
+          className: 'pickup-marker',
+          html: '<div style="width:20px;height:20px;border-radius:50%;background:#06b6d4;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>',
+          iconSize: [20, 20]
+        })
+      }).addTo(pickupMap);
+      
+      // Click on map to set location
+      pickupMap.on('click', (e) => {
+        setPickupLocation([e.latlng.lat, e.latlng.lng]);
+      });
+      
+      // Drag marker to update location
+      pickupMarker.on('dragend', () => {
+        const latlng = pickupMarker.getLatLng();
+        setPickupLocation([latlng.lat, latlng.lng]);
+      });
+      
+      // Use current location button
+      useCurrentLocationBtn.addEventListener('click', () => {
+        if (navigator.geolocation) {
+          useCurrentLocationBtn.disabled = true;
+          useCurrentLocationBtn.innerHTML = 'Locating...';
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              const pos = [position.coords.latitude, position.coords.longitude];
+              setPickupLocation(pos);
+              pickupMap.setView(pos, 15);
+              useCurrentLocationBtn.disabled = false;
+              useCurrentLocationBtn.innerHTML = '<i class="fas fa-crosshairs"></i> Use Current Location';
+            },
+            (error) => {
+              console.error('Geolocation error:', error);
+              alert('Unable to get your location. Please click on the map to set your pickup point.');
+              useCurrentLocationBtn.disabled = false;
+              useCurrentLocationBtn.innerHTML = '<i class="fas fa-crosshairs"></i> Use Current Location';
+            }
+          );
+        } else {
+          alert('Geolocation is not supported by your browser. Please click on the map to set your pickup point.');
+        }
+      });
+      
+      // Initialize with default location
+      const initialCenter = isHotelXBooking && pickupParam === 'Hotel X' ? TIA_AIRPORT : center;
+      setPickupLocation(initialCenter);
+    }
+    
+    function initDropoffMap() {
+      const mapContainer = document.getElementById('dropoffMapContainer');
+      const dropoffInput = document.getElementById('dropoff');
+      const useCurrentLocationBtn = document.getElementById('useCurrentLocationDropoffBtn');
+      const dropoffHint = document.getElementById('dropoffHint');
+      
+      if (!mapContainer || !dropoffInput) return;
+      
+      // Determine center based on context
+      const center = isHotelXBooking && dropoffParam === 'Hotel X' ? TIA_AIRPORT : DEFAULT_CENTER;
+      
+      // Initialize Leaflet map with OpenStreetMap tiles (FREE!)
+      dropoffMap = L.map('dropoffMap', {
+        center: center,
+        zoom: 13,
+        zoomControl: false  // We'll add it manually with better positioning
+      });
+      
+      // Add zoom control in bottom right, but with lower z-index
+      L.control.zoom({
+        position: 'bottomright'
+      }).addTo(dropoffMap);
+      
+      // Add OpenStreetMap tile layer (FREE, no API key needed!)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19
+      }).addTo(dropoffMap);
+      
+      // Add TIA Airport marker if relevant
+      if (isHotelXBooking && dropoffParam === 'Hotel X') {
+        L.marker(TIA_AIRPORT, {
+          icon: L.divIcon({
+            className: 'tia-marker',
+            html: '✈️',
+            iconSize: [32, 32]
+          })
+        }).bindPopup('TIA Airport').addTo(dropoffMap);
+      }
+      
+      // Create draggable marker for dropoff location
+      dropoffMarker = L.marker(center, {
+        draggable: true,
+        icon: L.divIcon({
+          className: 'dropoff-marker',
+          html: '<div style="width:20px;height:20px;border-radius:50%;background:#ec4899;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>',
+          iconSize: [20, 20]
+        })
+      }).addTo(dropoffMap);
+      
+      // Click on map to set location
+      dropoffMap.on('click', (e) => {
+        setDropoffLocation([e.latlng.lat, e.latlng.lng]);
+      });
+      
+      // Drag marker to update location
+      dropoffMarker.on('dragend', () => {
+        const latlng = dropoffMarker.getLatLng();
+        setDropoffLocation([latlng.lat, latlng.lng]);
+      });
+      
+      // Use current location button
+      useCurrentLocationBtn.addEventListener('click', () => {
+        if (navigator.geolocation) {
+          useCurrentLocationBtn.disabled = true;
+          useCurrentLocationBtn.innerHTML = 'Locating...';
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              const pos = [position.coords.latitude, position.coords.longitude];
+              setDropoffLocation(pos);
+              dropoffMap.setView(pos, 15);
+              useCurrentLocationBtn.disabled = false;
+              useCurrentLocationBtn.innerHTML = '<i class="fas fa-crosshairs"></i> Use Current Location';
+            },
+            (error) => {
+              console.error('Geolocation error:', error);
+              alert('Unable to get your location. Please click on the map to set your dropoff point.');
+              useCurrentLocationBtn.disabled = false;
+              useCurrentLocationBtn.innerHTML = '<i class="fas fa-crosshairs"></i> Use Current Location';
+            }
+          );
+        } else {
+          alert('Geolocation is not supported by your browser. Please click on the map to set your dropoff point.');
+        }
+      });
+      
+      // Initialize with default location
+      const initialCenter = isHotelXBooking && dropoffParam === 'Hotel X' ? TIA_AIRPORT : center;
+      setDropoffLocation(initialCenter);
+    }
+    
+    function setPickupLocation(latLng) {
+      // latLng is [lat, lng] array for Leaflet
+      selectedPickupLocation = { lat: latLng[0], lng: latLng[1] };
+      pickupMarker.setLatLng(latLng);
+      
+      // Reverse geocode to get address using OpenStreetMap Nominatim (FREE!)
+      fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latLng[0]}&lon=${latLng[1]}&addressdetails=1`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.display_name) {
+            document.getElementById('pickup').value = data.display_name;
+          } else {
+            document.getElementById('pickup').value = `${latLng[0].toFixed(6)}, ${latLng[1].toFixed(6)}`;
+          }
+          updatePrice();
+          if (window.setSummary) window.setSummary();
+        })
+        .catch(err => {
+          console.error('Geocoding error:', err);
+          document.getElementById('pickup').value = `${latLng[0].toFixed(6)}, ${latLng[1].toFixed(6)}`;
+          updatePrice();
+          if (window.setSummary) window.setSummary();
+        });
+    }
+    
+    function setDropoffLocation(latLng) {
+      // latLng is [lat, lng] array for Leaflet
+      selectedDropoffLocation = { lat: latLng[0], lng: latLng[1] };
+      dropoffMarker.setLatLng(latLng);
+      
+      // Reverse geocode to get address using OpenStreetMap Nominatim (FREE!)
+      fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latLng[0]}&lon=${latLng[1]}&addressdetails=1`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.display_name) {
+            document.getElementById('dropoff').value = data.display_name;
+          } else {
+            document.getElementById('dropoff').value = `${latLng[0].toFixed(6)}, ${latLng[1].toFixed(6)}`;
+          }
+          updatePrice();
+          if (window.setSummary) window.setSummary();
+        })
+        .catch(err => {
+          console.error('Geocoding error:', err);
+          document.getElementById('dropoff').value = `${latLng[0].toFixed(6)}, ${latLng[1].toFixed(6)}`;
+          updatePrice();
+          if (window.setSummary) window.setSummary();
+        });
+    }
+    
+    function calculateDistance(lat1, lng1, lat2, lng2) {
+      const R = 6371000; // Earth radius in meters
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c; // Distance in meters
+    }
+    
+    function calculatePrice(distanceMeters) {
+      // Price range: 2000m = 22 EUR, 2600m = 27 EUR
+      const minDistance = 2000;
+      const maxDistance = 2600;
+      const minPrice = 22;
+      const maxPrice = 27;
+      
+      if (distanceMeters <= minDistance) {
+        return minPrice;
+      } else if (distanceMeters >= maxDistance) {
+        return maxPrice;
+      } else {
+        // Linear interpolation
+        const ratio = (distanceMeters - minDistance) / (maxDistance - minDistance);
+        return minPrice + (maxPrice - minPrice) * ratio;
+      }
+    }
+    
+    function updatePrice() {
+      let distance = null;
+      
+      // Calculate distance based on which location is Hotel X
+      if (showPickupMap && selectedPickupLocation) {
+        distance = calculateDistance(
+          selectedPickupLocation.lat,
+          selectedPickupLocation.lng,
+          TIA_AIRPORT.lat,
+          TIA_AIRPORT.lng
+        );
+      } else if (showDropoffMap && selectedDropoffLocation) {
+        distance = calculateDistance(
+          TIA_AIRPORT.lat,
+          TIA_AIRPORT.lng,
+          selectedDropoffLocation.lat,
+          selectedDropoffLocation.lng
+        );
+      }
+      
+      if (distance === null) return;
+      
+      const priceEUR = calculatePrice(distance);
+      const priceALL = Math.round(priceEUR * 100); // 1 EUR = 100 ALL (approximate)
+      
+      // Update price in summary
+      const priceSummaryEl = document.getElementById('priceSummary');
+      if (priceSummaryEl) {
+        priceSummaryEl.textContent = `${priceALL} ALL / ${priceEUR} EUR`;
+      }
+      
+      // Store for form submission
+      window.calculatedPrice = `${priceALL} ALL / ${priceEUR} EUR`;
+      window.calculatedDistance = distance;
+    }
+    
+    function lockTIAFields() {
+      const pickupInput = document.getElementById('pickup');
+      const dropoffInput = document.getElementById('dropoff');
+      const togglePickupBtn = document.getElementById('togglePickupMapBtn');
+      const toggleDropoffBtn = document.getElementById('toggleDropoffMapBtn');
+      
+      // Lock pickup if it's TIA Airport
+      if (pickupInput && pickupInput.value) {
+        const isTIA = pickupInput.value.toLowerCase().includes('tia airport') || 
+                     pickupInput.value.toLowerCase().includes('tirana international airport');
+        if (isTIA) {
+          pickupInput.readOnly = true;
+          pickupInput.classList.add('readonly');
+          if (togglePickupBtn) togglePickupBtn.style.display = 'none';
+        }
+      }
+      
+      // Lock dropoff if it's TIA Airport
+      if (dropoffInput && dropoffInput.value) {
+        const isTIA = dropoffInput.value.toLowerCase().includes('tia airport') || 
+                     dropoffInput.value.toLowerCase().includes('tirana international airport');
+        if (isTIA) {
+          dropoffInput.readOnly = true;
+          dropoffInput.classList.add('readonly');
+          if (toggleDropoffBtn) toggleDropoffBtn.style.display = 'none';
+        }
+      }
+    }
+    
+    function initLeafletGeocoding() {
+      const pickupInput = document.getElementById('pickup');
+      const dropoffInput = document.getElementById('dropoff');
+      
+      if (!pickupInput || !dropoffInput) {
+        console.error('Input fields not found');
+        return;
+      }
+      
+      // Check if field is TIA Airport
+      const isTIAField = (input) => {
+        if (!input || input.readOnly) return true;
+        const value = input.value.toLowerCase();
+        return value.includes('tia airport') || value.includes('tirana international airport');
+      };
+      
+      // Only initialize geocoding if input is not locked (not TIA Airport)
+      if (!isTIAField(pickupInput)) {
+        // Add search functionality using OpenStreetMap Nominatim (FREE!)
+        pickupInput.addEventListener('input', debounce((e) => {
+          const query = e.target.value;
+          if (query.length > 2) {
+            searchAddress(query, pickupInput, 'pickup');
+          } else {
+            // Remove suggestions if query is too short
+            const existing = document.getElementById('pickupSuggestions');
+            if (existing) existing.remove();
+          }
+        }, 300));
+      }
+      
+      if (!isTIAField(dropoffInput)) {
+        // Add search functionality using OpenStreetMap Nominatim (FREE!)
+        dropoffInput.addEventListener('input', debounce((e) => {
+          const query = e.target.value;
+          if (query.length > 2) {
+            searchAddress(query, dropoffInput, 'dropoff');
+          } else {
+            // Remove suggestions if query is too short
+            const existing = document.getElementById('dropoffSuggestions');
+            if (existing) existing.remove();
+          }
+        }, 300));
+      }
+    }
+    
+    function debounce(func, wait) {
+      let timeout;
+      return function executedFunction(...args) {
+        const later = () => {
+          clearTimeout(timeout);
+          func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+      };
+    }
+    
+    function searchAddress(query, input, type) {
+      // Use OpenStreetMap Nominatim for search (FREE!)
+      fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=al&limit=5`)
+        .then(res => res.json())
+        .then(data => {
+          // Create dropdown with suggestions
+          showSuggestions(data, input, type);
+        })
+        .catch(err => console.error('Search error:', err));
+    }
+    
+    function showSuggestions(results, input, type) {
+      // Remove existing suggestions
+      const existing = document.getElementById(`${type}Suggestions`);
+      if (existing) existing.remove();
+      
+      if (results.length === 0) return;
+      
+      const container = input.parentElement;
+      const suggestions = document.createElement('div');
+      suggestions.id = `${type}Suggestions`;
+      suggestions.className = 'geocoder-suggestions';
+      
+      results.forEach(result => {
+        const item = document.createElement('div');
+        item.className = 'geocoder-suggestion-item';
+        item.textContent = result.display_name;
+        item.addEventListener('click', () => {
+          const lat = parseFloat(result.lat);
+          const lng = parseFloat(result.lon);
+          input.value = result.display_name;
+          if (type === 'pickup') {
+            selectedPickupLocation = { lat, lng };
+            if (pickupMarker) pickupMarker.setLatLng([lat, lng]);
+            if (pickupMap) pickupMap.setView([lat, lng], 15);
+          } else {
+            selectedDropoffLocation = { lat, lng };
+            if (dropoffMarker) dropoffMarker.setLatLng([lat, lng]);
+            if (dropoffMap) dropoffMap.setView([lat, lng], 15);
+          }
+          suggestions.remove();
+          updatePrice();
+          if (window.setSummary) window.setSummary();
+        });
+        suggestions.appendChild(item);
+      });
+      
+      container.appendChild(suggestions);
+    }
+    
+    // Make functions available globally
+    window.initMap = initMap;
+    window.updatePrice = updatePrice;
+    window.calculateDistance = calculateDistance;
+    window.calculatePrice = calculatePrice;
+    
+    // Initialize when DOM is ready and Leaflet is loaded
+    function tryInit() {
+      if (typeof L === 'undefined') {
+        console.log('Waiting for Leaflet to load...');
+        setTimeout(tryInit, 100);
+        return;
+      }
+      console.log('Leaflet loaded, initializing maps...');
+      initMap();
+    }
+    
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(tryInit, 100);
+      });
+    } else {
+      // DOM already loaded
+      setTimeout(tryInit, 100);
+    }
+  </script>
 </body>
 </html>
