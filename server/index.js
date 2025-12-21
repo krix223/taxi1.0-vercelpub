@@ -17,8 +17,19 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Init DB
-initDB();
+// Init DB with error handling
+try {
+  initDB();
+  console.log('[Startup] Database initialized successfully');
+} catch (error) {
+  console.error('[Startup] Failed to initialize database:', error);
+  // In production, try to continue (might be a temporary issue)
+  if (NODE_ENV === 'production') {
+    console.warn('[Startup] Continuing despite database error - will retry on first request');
+  } else {
+    process.exit(1);
+  }
+}
 
 // Seed default drivers A–O on first run
 (function seedDrivers(){

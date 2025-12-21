@@ -1,18 +1,34 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
 
-const DATA_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '../../data');
+// Use fileURLToPath for proper path resolution in all environments (including Docker)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DATA_DIR = path.join(__dirname, '../../data');
 const DB_PATH = path.join(DATA_DIR, 'app.db');
 
 let db;
 
 export function initDB() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  db = new Database(DB_PATH);
-  db.pragma('journal_mode = WAL');
-  migrate();
-  return db;
+  try {
+    // Ensure data directory exists
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      console.log(`[DB] Created data directory: ${DATA_DIR}`);
+    }
+    
+    // Initialize database
+    db = new Database(DB_PATH);
+    db.pragma('journal_mode = WAL');
+    migrate();
+    console.log(`[DB] Database initialized at: ${DB_PATH}`);
+    return db;
+  } catch (error) {
+    console.error('[DB] Failed to initialize database:', error);
+    throw error;
+  }
 }
 
 function migrate() {
