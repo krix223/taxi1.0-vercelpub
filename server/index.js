@@ -351,6 +351,15 @@ async function sendSuperAdminAlert(type, data) {
       message += `IP: ${data.ip || 'unknown'}\n`;
       message += `Time: ${data.timestamp || new Date().toISOString()}\n`;
       disableNotification = true; // Muted for successful logins
+    } else if (type === 'server_startup') {
+      message = `🚀 <b>Server Started</b>\n\n`;
+      message += `Environment: ${data.environment || 'unknown'}\n`;
+      message += `Port: ${data.port || 'unknown'}\n`;
+      message += `Time: ${data.timestamp || new Date().toISOString()}\n`;
+      if (data.host) {
+        message += `Host: ${data.host}\n`;
+      }
+      disableNotification = false; // Alert for server startup
     }
     // Health check messages disabled - removed as per requirements
     
@@ -1838,7 +1847,7 @@ setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
 
 // Listen on 0.0.0.0 to accept connections from Railway/external hosts
 const HOST = process.env.HOST || '0.0.0.0';
-app.listen(PORT, HOST, () => {
+app.listen(PORT, HOST, async () => {
   console.log(`\n🚕 Flex Taxi`);
   console.log(`   Environment: ${NODE_ENV}`);
   console.log(`   Server running on http://${HOST}:${PORT}`);
@@ -1847,6 +1856,19 @@ app.listen(PORT, HOST, () => {
     console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
   }
   console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
+  
+  // Send startup notification to super admin
+  try {
+    await sendSuperAdminAlert('server_startup', {
+      environment: NODE_ENV,
+      port: PORT,
+      host: HOST,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (e) {
+    // Don't fail startup if notification fails
+    console.warn('[Startup] Failed to send startup notification:', e.message);
+  }
 });
 
 // Handle uncaught errors to prevent crashes
