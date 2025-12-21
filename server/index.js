@@ -719,8 +719,12 @@ app.post('/api/book', csrfProtection, async (req, res) => {
     // Extract and validate CAPTCHA token
     const { name, phone, date, time, pickup, dropoff, notes, flightNumber, source, captchaToken, captchaType } = req.body || {};
     
-    // Verify CAPTCHA (required in production)
-    if (NODE_ENV === 'production' || process.env.CAPTCHA_SECRET_KEY) {
+    // Verify CAPTCHA (required in production only if CAPTCHA_SECRET_KEY is set)
+    if (process.env.CAPTCHA_SECRET_KEY) {
+      if (!captchaToken) {
+        logSecurityEvent(req, 'captcha_verification_failed', { reason: 'missing_token' });
+        return res.status(400).json({ error: 'CAPTCHA token is required. Please complete the CAPTCHA verification.' });
+      }
       const captchaValid = await verifyCaptcha(captchaToken, captchaType || 'turnstile');
       if (!captchaValid) {
         logSecurityEvent(req, 'captcha_verification_failed', {});

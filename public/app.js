@@ -466,10 +466,12 @@ formEl.addEventListener('submit', async (e) => {
     statusEl.textContent = '⚠️ Please select a time slot.';
     return;
   }
-  const pickupVal = document.getElementById('pickup').value.trim();
-  const dropoffVal = document.getElementById('dropoff').value.trim();
+  const pickupEl = document.getElementById('pickup');
+  const dropoffEl = document.getElementById('dropoff');
+  const pickupVal = pickupEl ? (pickupEl.value || '').trim() : '';
+  const dropoffVal = dropoffEl ? (dropoffEl.value || '').trim() : '';
   const flightInput = document.getElementById('flightNumber');
-  const flightVal = flightInput ? flightInput.value.trim() : '';
+  const flightVal = flightInput ? (flightInput.value || '').trim() : '';
   const requiresFlight = pickupVal.toLowerCase().includes('airport') || dropoffVal.toLowerCase().includes('airport');
 
   const composedPhone = composeE164();
@@ -537,11 +539,16 @@ formEl.addEventListener('submit', async (e) => {
       statusEl.className = 'status-message error';
       statusEl.textContent = `⚠️ ${data.error || 'Selected time was just taken. Please choose another time.'}`;
     } else {
-      throw new Error(data.error || 'Booking failed');
+      // Show the actual error message from the server
+      const errorMsg = data.error || `Booking failed (${resp.status})`;
+      statusEl.className = 'status-message error';
+      statusEl.textContent = `⚠️ ${errorMsg}`;
+      console.error('Booking error:', errorMsg, data);
     }
   } catch (err) {
     statusEl.className = 'status-message error';
-    statusEl.textContent = `❌ Sorry, booking failed. Please try another time or contact us.`;
+    statusEl.textContent = `❌ Sorry, booking failed: ${err.message || 'Please try again or contact us.'}`;
+    console.error('Booking exception:', err);
   } finally {
     if (btnText) btnText.textContent = 'Book Your Ride';
     if (btnLoader) btnLoader.style.display = 'none';
