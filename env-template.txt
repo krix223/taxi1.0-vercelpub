@@ -47,17 +47,8 @@ SUPERADMIN_BOT_TOKEN=your_superadmin_bot_token
 SUPERADMIN_CHAT_ID=your_superadmin_chat_id
 
 # ============================================
-# GOOGLE CALENDAR API (Optional)
-# ============================================
-GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your_client_secret
-GOOGLE_REFRESH_TOKEN=your_refresh_token
-GOOGLE_CALENDAR_ID=primary
-
-# ============================================
 # CALENDAR SETTINGS
 # ============================================
-CALENDAR_ID=primary
 TIMEZONE=Europe/Tirane
 SLOT_MINUTES=30
 BUSINESS_START=00:00

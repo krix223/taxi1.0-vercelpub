@@ -6,10 +6,10 @@ import cors from 'cors';
 import crypto from 'crypto';
 import fs from 'fs';
 import multer from 'multer';
-import { getAvailableSlots, createBooking, deleteCalendarEvent, tagEventWithReservation } from './lib/simpleCalendar.js';
+import { getAvailableSlots } from './lib/simpleCalendar.js';
 import { sendTelegramNotification, sendReminderNotification, sendTelegramText, deleteTelegramMessage, getTelegramCredentials } from './lib/telegram.js';
 import { CONFIG } from './lib/config.js';
-import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, updateBookingEvent, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking } from './lib/db.js';
+import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking } from './lib/db.js';
 import { sanitizeString, validatePhone, validateDate, validateTime, escapeHtml, validateOrigin, calculatePrice, logSecurityEvent } from './lib/security.js';
 
 dotenv.config();
@@ -836,17 +836,6 @@ app.post('/api/book', csrfProtection, async (req, res) => {
     const justCreated = getBookingById(id);
     const orderId = justCreated?.orderId || null;
 
-    // Try to create calendar event; if it works, update DB record
-    let eventId = null;
-    let htmlLink = null;
-    try {
-      const result = await createBooking({ name, phone, date, time, pickup, dropoff, notes, flightNumber });
-      eventId = result.id || null;
-      htmlLink = result.htmlLink || null;
-      if (eventId || htmlLink) updateBookingEvent(id, { eventId, htmlLink });
-    } catch (e) {
-      console.warn('Calendar event creation failed; booking saved locally:', e.message || e);
-    }
 
     // Send Telegram notification for new booking
     try {
@@ -906,14 +895,6 @@ app.post('/api/cancel', async (req, res) => {
     if (booking.cancelToken !== cancelToken) return res.status(403).json({ error: 'Invalid token' });
     if (booking.status === 'cancelled') return res.json({ ok: true, alreadyCancelled: true });
 
-    // Try to cancel calendar event if exists
-    if (booking.eventId) {
-      try {
-        await deleteCalendarEvent(booking.eventId);
-      } catch (e) {
-        console.warn('Calendar event deletion failed (continuing with local cancel):', e.message || e);
-      }
-    }
 
     const success = cancelBooking(id);
     if (!success) return res.status(409).json({ error: 'Could not cancel (maybe already cancelled)' });
@@ -1203,7 +1184,6 @@ app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
 
     // Update booking with reservation tag (best effort)
     if (booking.eventId) {
-      try { await tagEventWithReservation(booking.eventId, code); } catch {}
     }
 
     // Send Telegram notification for confirmed booking
@@ -1274,14 +1254,6 @@ app.delete('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
       return res.status(500).json({ error: 'Failed to delete booking' });
     }
     
-    // Try to delete calendar event if eventId exists
-    if (result.eventId) {
-      try {
-        await deleteCalendarEvent(result.eventId);
-      } catch (e) {
-        console.warn('[Delete] Failed to delete calendar event:', e.message || e);
-      }
-    }
     
     res.json({ ok: true, message: 'Booking deleted permanently' });
   } catch (e) {
