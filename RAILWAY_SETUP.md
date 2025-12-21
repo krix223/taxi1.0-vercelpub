@@ -92,16 +92,28 @@ GOOGLE_CALENDAR_ID=primary
 
 ## 🚀 Step 4: Deploy Settings
 
-Railway should auto-detect:
-- **Build Command:** `npm install` (automatic)
-- **Start Command:** `npm start` (from package.json)
+Railway should auto-detect these, but verify they're correct:
+
+**Build Command:**
+```
+npm install
+```
+This installs all dependencies (no build step needed - this is a pure Node.js app).
+
+**Start Command:**
+```
+npm start
+```
+This runs the production server (from package.json).
 
 **To verify:**
 1. Click on your service tile in the Railway project canvas
 2. Go to the **Settings** tab
 3. Check the **Deploy** section:
-- ✅ Build command: `npm install`
-- ✅ Start command: `npm start`
+   - ✅ Build command: `npm install`
+   - ✅ Start command: `npm start`
+
+**Note:** This app doesn't need a build step (no `npm run build`) - it's a pure Node.js application that runs directly.
 
 ---
 

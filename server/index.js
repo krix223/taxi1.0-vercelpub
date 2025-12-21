@@ -393,9 +393,30 @@ app.post('/api/admin/login', async (req, res) => {
     }
     
     // Verify credentials
+    // Debug logging for troubleshooting
+    console.log('[Login Attempt]', {
+      providedUsername: username,
+      expectedUsername: ADMIN_USER,
+      usernameMatch: username === ADMIN_USER,
+      providedPasswordLength: password?.length || 0,
+      expectedPasswordLength: ADMIN_PASS?.length || 0,
+      passwordMatch: password === ADMIN_PASS,
+      ADMIN_USER_set: !!ADMIN_USER,
+      ADMIN_PASS_set: !!ADMIN_PASS,
+    });
+    
     if (username !== ADMIN_USER || password !== ADMIN_PASS) {
       // Record failed attempt first
       recordFailedLogin(ip, username || 'unknown');
+      
+      // Log the mismatch for debugging
+      console.warn('[Login Failed]', {
+        usernameMatch: username === ADMIN_USER,
+        passwordMatch: password === ADMIN_PASS,
+        providedUsername: username,
+        expectedUsername: ADMIN_USER,
+        reason: username !== ADMIN_USER ? 'username mismatch' : 'password mismatch',
+      });
       
       // Check if IP is now locked (after recording the attempt)
       if (isIPLocked(ip)) {
@@ -1411,6 +1432,28 @@ app.get('/api/debug/cors', (req, res) => {
   }
 });
 
+// Debug endpoint to check environment variables (public, no auth - for troubleshooting)
+app.get('/api/debug/env', (req, res) => {
+  try {
+    // Don't expose sensitive values, just check if they're set
+    res.json({
+      ok: true,
+      NODE_ENV: process.env.NODE_ENV || '(not set)',
+      PORT: process.env.PORT || '(not set)',
+      ADMIN_USER: process.env.ADMIN_USER ? `Set (length: ${process.env.ADMIN_USER.length})` : '(not set)',
+      ADMIN_PASS: process.env.ADMIN_PASS ? `Set (length: ${process.env.ADMIN_PASS.length})` : '(not set) ⚠️ LOGIN WILL FAIL!',
+      ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || '(not set)',
+      TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN ? `Set (length: ${process.env.TELEGRAM_BOT_TOKEN.length})` : '(not set)',
+      TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '(not set)',
+      SUPERADMIN_BOT_TOKEN: process.env.SUPERADMIN_BOT_TOKEN ? `Set (length: ${process.env.SUPERADMIN_BOT_TOKEN.length})` : '(not set)',
+      SUPERADMIN_CHAT_ID: process.env.SUPERADMIN_CHAT_ID || '(not set)',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to get env debug info' });
+  }
+});
+
 // Request 2FA for database clear
 app.post('/api/admin/database/clear-request', requireAdmin, async (req, res) => {
   try {
@@ -1652,13 +1695,19 @@ setInterval(checkAndSendReminders, 5 * 60 * 1000); // 5 minutes
 // Also run immediately on startup (after a short delay to let server initialize)
 setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
 
-app.listen(PORT, () => {
-  console.log(`\n🚕 Flex Taxi`);
-  console.log(`   Environment: ${NODE_ENV}`);
-  console.log(`   Server running on http://localhost:${PORT}`);
-  console.log(`   Health check: http://localhost:${PORT}/api/health`);
-  if (NODE_ENV === 'production') {
-    console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
-  }
-  console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
-});
+// Export for Vercel serverless functions
+export default app;
+
+// Only start server if not in serverless environment
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`\n🚕 Flex Taxi`);
+    console.log(`   Environment: ${NODE_ENV}`);
+    console.log(`   Server running on http://localhost:${PORT}`);
+    console.log(`   Health check: http://localhost:${PORT}/api/health`);
+    if (NODE_ENV === 'production') {
+      console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
+    }
+    console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
+  });
+}

@@ -24,6 +24,12 @@ async function sendMessage(text, options = {}) {
   
   if (!botToken || !chatId) {
     console.warn('[Telegram] Bot token or chat ID not configured. Skipping notification.');
+    console.warn('[Telegram Debug]', {
+      botToken: botToken ? `Set (length: ${botToken.length})` : 'NOT SET',
+      chatId: chatId || 'NOT SET',
+      TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN ? `Set (length: ${process.env.TELEGRAM_BOT_TOKEN.length})` : 'NOT SET',
+      TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || 'NOT SET',
+    });
     return null;
   }
 
@@ -44,7 +50,14 @@ async function sendMessage(text, options = {}) {
     });
 
     if (!response.ok) {
-      const error = await response.json();
+      const error = await response.json().catch(() => ({ description: response.statusText }));
+      console.error('[Telegram] API Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        error: error.description || error,
+        chatId: chatId,
+        botTokenPrefix: botToken ? botToken.substring(0, 10) + '...' : 'none',
+      });
       throw new Error(`Telegram API error: ${error.description || response.statusText}`);
     }
 
