@@ -67,6 +67,8 @@ const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour (changed from 15 minutes)
 const RATE_LIMIT_MAX_BOOKING = 100; // Max 100 bookings per hour per IP (changed from 5 per 15 min)
 const RATE_LIMIT_MAX_API = 60; // Max 60 requests per minute per IP for other endpoints
 const RATE_LIMIT_API_WINDOW = 60 * 1000; // 1 minute
+const RATE_LIMIT_ADMIN_LOGIN = 5; // Max 5 admin login attempts per minute per IP
+const RATE_LIMIT_ADMIN_LOGIN_WINDOW = 60 * 1000; // 1 minute
 
 function rateLimitMiddleware(req, res, next) {
   const ip = req.ip || req.connection.remoteAddress || 'unknown';
@@ -84,6 +86,24 @@ function rateLimitMiddleware(req, res, next) {
         logSecurityEvent(req, 'rate_limit_exceeded', { endpoint: '/api/book', attempts: record.requests.length });
         return res.status(429).json({ 
           error: 'Too many booking requests. Please wait before booking again.' 
+        });
+      }
+      record.requests.push(now);
+    } else {
+      rateLimitMap.set(key, { requests: [now] });
+    }
+  }
+  // Admin login endpoint: strict rate limiting to prevent brute force
+  else if (path === '/api/admin/login') {
+    const key = `rate_admin_login_${ip}`;
+    const record = rateLimitMap.get(key);
+    
+    if (record) {
+      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_ADMIN_LOGIN_WINDOW);
+      if (record.requests.length >= RATE_LIMIT_ADMIN_LOGIN) {
+        logSecurityEvent(req, 'admin_login_rate_limit', { attempts: record.requests.length });
+        return res.status(429).json({ 
+          error: 'Too many login attempts. Please wait before trying again.' 
         });
       }
       record.requests.push(now);
@@ -212,15 +232,18 @@ app.get('/hotels/:hid', (req, res) => {
 
 // Admin auth middleware and simple session login
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
-// Read admin credentials from environment for security
-const ADMIN_USER = process.env.ADMIN_USER || 'taxiadmin';
+// Read admin credentials from environment for security - NO DEFAULTS for production
+const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASS = process.env.ADMIN_PASS || '';
 const SESSIONS = new Map(); // token -> { exp: number }
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
-// Warn if admin password is not set — this disables admin login until configured
-if (!ADMIN_PASS) {
-  console.warn('[SECURITY] ADMIN_PASS not set. Admin login will be disabled until you set ADMIN_PASS in your .env');
+// Warn if admin credentials are not set — this disables admin login until configured
+if (!ADMIN_USER || !ADMIN_PASS) {
+  console.warn('[SECURITY] ADMIN_USER and/or ADMIN_PASS not set. Admin login will be disabled until you set both in your .env');
+}
+if (!ADMIN_TOKEN) {
+  console.warn('[SECURITY] ADMIN_TOKEN not set. Token-based admin access will be disabled.');
 }
 
 function newSessionToken() {
@@ -415,30 +438,9 @@ app.post('/api/admin/login', async (req, res) => {
     }
     
     // Verify credentials
-    // Debug logging for troubleshooting
-    console.log('[Login Attempt]', {
-      providedUsername: username,
-      expectedUsername: ADMIN_USER,
-      usernameMatch: username === ADMIN_USER,
-      providedPasswordLength: password?.length || 0,
-      expectedPasswordLength: ADMIN_PASS?.length || 0,
-      passwordMatch: password === ADMIN_PASS,
-      ADMIN_USER_set: !!ADMIN_USER,
-      ADMIN_PASS_set: !!ADMIN_PASS,
-    });
-    
     if (username !== ADMIN_USER || password !== ADMIN_PASS) {
-      // Record failed attempt first
+      // Record failed attempt
       recordFailedLogin(ip, username || 'unknown');
-      
-      // Log the mismatch for debugging
-      console.warn('[Login Failed]', {
-        usernameMatch: username === ADMIN_USER,
-        passwordMatch: password === ADMIN_PASS,
-        providedUsername: username,
-        expectedUsername: ADMIN_USER,
-        reason: username !== ADMIN_USER ? 'username mismatch' : 'password mismatch',
-      });
       
       // Check if IP is now locked (after recording the attempt)
       if (isIPLocked(ip)) {
@@ -459,15 +461,11 @@ app.post('/api/admin/login', async (req, res) => {
     // Check if Telegram is configured for 2FA
     const { botToken, chatId } = getTelegramCredentials();
     if (!botToken || !chatId) {
-      // Fallback: allow login without 2FA if Telegram not configured
-      const token = newSessionToken();
-      // Send muted notification for successful login
-      sendSuperAdminAlert('successful_login', { 
-        username, 
-        ip, 
-        timestamp: new Date().toISOString() 
+      // SECURITY: 2FA is required - no fallback bypass
+      console.error('[SECURITY] Admin login rejected: Telegram 2FA not configured');
+      return res.status(503).json({ 
+        error: 'Admin login is disabled. Please configure Telegram 2FA (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID) before attempting to login.' 
       });
-      return res.json({ ok: true, token, expiresIn: SESSION_TTL_MS, requires2FA: false });
     }
     
     // Generate 2FA code and session
@@ -719,8 +717,12 @@ app.post('/api/book', csrfProtection, async (req, res) => {
     // Extract and validate CAPTCHA token
     const { name, phone, date, time, pickup, dropoff, notes, flightNumber, source, captchaToken, captchaType } = req.body || {};
     
-    // Verify CAPTCHA (required in production only if CAPTCHA_SECRET_KEY is set)
-    if (process.env.CAPTCHA_SECRET_KEY) {
+    // SECURITY: CAPTCHA is mandatory in production
+    if (NODE_ENV === 'production') {
+      if (!process.env.CAPTCHA_SECRET_KEY) {
+        console.error('[SECURITY] CAPTCHA_SECRET_KEY not set in production - rejecting booking');
+        return res.status(503).json({ error: 'Service temporarily unavailable. Please try again later.' });
+      }
       if (!captchaToken) {
         logSecurityEvent(req, 'captcha_verification_failed', { reason: 'missing_token' });
         return res.status(400).json({ error: 'CAPTCHA token is required. Please complete the CAPTCHA verification.' });
@@ -729,6 +731,15 @@ app.post('/api/book', csrfProtection, async (req, res) => {
       if (!captchaValid) {
         logSecurityEvent(req, 'captcha_verification_failed', {});
         return res.status(400).json({ error: 'CAPTCHA verification failed. Please try again.' });
+      }
+    } else {
+      // In development, CAPTCHA is optional but recommended
+      if (process.env.CAPTCHA_SECRET_KEY && captchaToken) {
+        const captchaValid = await verifyCaptcha(captchaToken, captchaType || 'turnstile');
+        if (!captchaValid) {
+          logSecurityEvent(req, 'captcha_verification_failed', {});
+          return res.status(400).json({ error: 'CAPTCHA verification failed. Please try again.' });
+        }
       }
     }
     

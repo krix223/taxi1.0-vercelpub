@@ -70,10 +70,10 @@
     }
     .tab.active{
       background:var(--gradient-primary);
-      color:#0a1f14;
+      color:#042f2e;
       border-color:transparent;
       font-weight:600;
-      box-shadow:0 2px 8px rgba(62,207,142,.3);
+      box-shadow:0 2px 8px rgba(20,184,166,.3);
     }
     .tab-panel[hidden]{display:none}
     .tab-panel{
@@ -113,7 +113,7 @@
     .admin-toolbar input:focus,.admin-toolbar select:focus{
       outline:none;
       border-color:var(--accent);
-      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+      box-shadow:0 0 0 3px rgba(20,184,166,.15);
     }
     .admin-toolbar .token{min-width:240px}
     .admin-toolbar button{
@@ -121,14 +121,14 @@
       border-radius:10px;
       background:var(--gradient-primary);
       border:none;
-      color:#0a1f14;
+      color:#042f2e;
       font-weight:600;
       cursor:pointer;
       transition:all 0.2s ease;
     }
     .admin-toolbar button:hover{
       /* Removed transform - causes scroll lag */
-      box-shadow:0 4px 12px rgba(62,207,142,.3);
+      box-shadow:0 4px 12px rgba(20,184,166,.3);
     }
 
     /* Advanced panel */
@@ -196,7 +196,7 @@
     }
     .day-col .date-number.today{
       background:var(--gradient-primary);
-      color:#0a1f14;
+      color:#042f2e;
       border-radius:4px;
       padding:4px 8px;
       display:inline-block;
@@ -209,7 +209,7 @@
       padding:4px 6px;
       margin:2px 0;
       background:var(--accent);
-      color:#0a1f14;
+      color:#042f2e;
       border-radius:3px;
       font-size:12px;
       line-height:1.4;
@@ -227,7 +227,7 @@
     }
     .booking.completed{
       background:#fff;
-      color:#0a1f14;
+      color:#042f2e;
       border:1px solid var(--border);
     }
     .booking.cancelled{
@@ -578,9 +578,9 @@
     .icon-btn:hover{
       background:var(--accent);
       border-color:var(--accent);
-      color:#0a1f14;
+      color:#042f2e;
       transform:translateY(-1px);
-      box-shadow:0 2px 8px rgba(62,207,142,.3);
+      box-shadow:0 2px 8px rgba(20,184,166,.3);
     }
     .driver-select{
       width:100%;
@@ -595,7 +595,7 @@
     .driver-select:focus{
       outline:none;
       border-color:var(--accent);
-      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+      box-shadow:0 0 0 3px rgba(20,184,166,.15);
       background:var(--card-elevated);
     }
     
@@ -639,11 +639,11 @@
     }
     .btn-action.btn-primary{
       background:var(--gradient-primary);
-      color:#0a1f14;
+      color:#042f2e;
     }
     .btn-action.btn-primary:hover:not(:disabled){
       transform:translateY(-1px);
-      box-shadow:0 4px 12px rgba(62,207,142,.3);
+      box-shadow:0 4px 12px rgba(20,184,166,.3);
     }
     .btn-action.btn-secondary{
       background:var(--card-elevated);
@@ -734,7 +734,7 @@
     .superadmin-input:focus{
       outline:none;
       border-color:var(--accent);
-      box-shadow:0 0 0 3px rgba(62,207,142,.15);
+      box-shadow:0 0 0 3px rgba(20,184,166,.15);
       background:var(--card-elevated);
     }
     .superadmin-field .field-hint{
@@ -789,7 +789,7 @@
       letter-spacing:0.5px;
     }
     .status-badge.booked{
-      background:rgba(62,207,142,.15);
+      background:rgba(20,184,166,.15);
       color:var(--accent);
       border:1px solid var(--accent);
     }
@@ -890,7 +890,7 @@
       border: none;
       border-radius: 10px;
       background: var(--gradient-primary);
-      color: #0a1f14;
+      color: #042f2e;
       font-weight: 600;
       font-size: 14px;
       cursor: pointer;
@@ -979,14 +979,14 @@
       .lang-select select:focus {
         outline: none;
         border-color: var(--accent);
-        box-shadow: 0 0 0 2px rgba(62,207,142,.1);
+        box-shadow: 0 0 0 2px rgba(20,184,166,.1);
       }
     </style>
 
     <!-- Tabs navigation -->
     <div class="tabs" role="tablist" aria-label="Admin sections">
-      <button id="tabCalendar" role="tab" aria-controls="panelCalendar" aria-selected="true" class="tab active">📅 Calendar</button>
-      <button id="tabPastRides" role="tab" aria-controls="panelPastRides" aria-selected="false" class="tab">📊 Past Rides</button>
+      <button id="tabDriverRides" role="tab" aria-controls="panelDriverRides" aria-selected="true" class="tab active">📊 Driver Rides</button>
+      <button id="tabPastRides" role="tab" aria-controls="panelPastRides" aria-selected="false" class="tab">📋 Past Rides</button>
       <button id="tabHotels" role="tab" aria-controls="panelHotels" aria-selected="false" class="tab">🏨 Hotels</button>
       <button id="tabSettings" role="tab" aria-controls="panelSettings" aria-selected="false" class="tab">⚙️ Settings</button>
       <button id="tabDrivers" role="tab" aria-controls="panelDrivers" aria-selected="false" class="tab">👤 Drivers</button>
@@ -1015,126 +1015,49 @@
       </div>
     </section>
 
-    <!-- Calendar Panel -->
-    <section id="panelCalendar" class="tab-panel" role="tabpanel" aria-labelledby="tabCalendar">
+    <!-- Driver Rides Panel (Main Tab) -->
+    <section id="panelDriverRides" class="tab-panel" role="tabpanel" aria-labelledby="tabDriverRides">
+      <h2>Rides by Driver</h2>
       <div class="admin-toolbar">
-        <label>Date from <input type="date" id="fromDate"></label>
-        <label>to <input type="date" id="toDate"></label>
-        <select id="quickRange" title="Quick range">
-          <option value="today">Today</option>
-          <option value="tomorrow">Tomorrow</option>
-          <option value="week">This week</option>
+        <label>Date from <input type="date" id="driverRidesFromDate"></label>
+        <label>to <input type="date" id="driverRidesToDate"></label>
+        <select id="driverRidesDriverSelect">
+          <option value="">All Drivers</option>
         </select>
-        <button id="refreshBtn">Refresh</button>
-        <button id="viewDriverBtn" class="btn btn-ghost">Rides by Driver</button>
-        <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
-        <button id="printDriverBtn" class="btn btn-ghost" style="display:none;">Print</button>
-        <button id="whatsappBtn" class="btn btn-ghost" style="display:none;">WhatsApp</button>
-        <button id="advToggleBtn" class="btn btn-ghost" aria-expanded="false" aria-controls="advancedPanel">Advanced filters</button>
+        <select id="driverRidesStatusFilter">
+          <option value="all">All Status</option>
+          <option value="booked">Booked</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <button id="driverRidesRefreshBtn">Refresh</button>
+        <button id="driverRidesExportBtn" class="btn btn-ghost">Export CSV</button>
+        <button id="driverRidesPrintBtn" class="btn btn-ghost">Print</button>
         <span style="flex:1"></span>
         <a class="btn btn-ghost" href="/">← Public site</a>
       </div>
-
-      <div id="advancedPanel" class="adv-panel" hidden>
-        <div class="adv-row">
-          <select id="statusFilter" title="Status filter">
-            <option value="all">All</option>
-            <option value="booked">Booked</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          <select id="driverFilter" title="Driver filter">
-            <option value="all">Any driver</option>
-            <option value="unassigned">Unassigned</option>
-          </select>
-          <label><input type="checkbox" id="unassignedOnly"> Unassigned only</label>
-          <label>Hours
-            <select id="startHour">
-              <option>00</option>
-              <option>01</option>
-              <option>02</option>
-              <option>03</option>
-              <option>04</option>
-              <option>05</option>
-              <option>06</option>
-              <option>07</option>
-              <option>08</option>
-              <option>09</option>
-              <option>10</option>
-              <option>11</option>
-              <option>12</option>
-              <option>13</option>
-              <option>14</option>
-              <option>15</option>
-              <option>16</option>
-              <option>17</option>
-              <option>18</option>
-              <option>19</option>
-              <option>20</option>
-              <option>21</option>
-              <option>22</option>
-              <option>23</option>
-            </select>
-            -
-            <select id="endHour">
-              <option>01</option>
-              <option>02</option>
-              <option>03</option>
-              <option>04</option>
-              <option>05</option>
-              <option>06</option>
-              <option>07</option>
-              <option>08</option>
-              <option>09</option>
-              <option>10</option>
-              <option>11</option>
-              <option>12</option>
-              <option>13</option>
-              <option>14</option>
-              <option>15</option>
-              <option>16</option>
-              <option>17</option>
-              <option>18</option>
-              <option>19</option>
-              <option>20</option>
-              <option>21</option>
-              <option>22</option>
-              <option>23</option>
-              <option>24</option>
-            </select>
-          </label>
-          <label>Row height
-            <select id="slotHeight">
-              <option value="36">Compact</option>
-              <option value="48" selected>Comfort</option>
-              <option value="60">Tall</option>
-            </select>
-          </label>
+      
+      <!-- Stats Summary -->
+      <div class="driver-rides-stats">
+        <div class="stat-card">
+          <div class="label">Total Rides</div>
+          <div id="driverRidesTotalCount" class="value">0</div>
         </div>
-        <div class="adv-row">
-          <input id="adminToken" class="token" type="password" placeholder="Enter admin token" />
-          <button id="saveToken">Use token</button>
+        <div class="stat-card">
+          <div class="label">Completed</div>
+          <div id="driverRidesCompletedCount" class="value" style="color: var(--success);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Pending</div>
+          <div id="driverRidesPendingCount" class="value" style="color: var(--warning);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Revenue (EUR)</div>
+          <div id="driverRidesRevenue" class="value">€0</div>
         </div>
       </div>
-
-      <div class="legend">
-        <span><span class="sw status-red"></span> no driver, not confirmed</span>
-        <span><span class="sw status-orange"></span> driver OR confirmed</span>
-        <span><span class="sw status-green"></span> driver + confirmed</span>
-        <span><span class="sw completed"></span> completed</span>
-        <span><span class="sw cancelled"></span> cancelled</span>
-      </div>
-      <div id="calendar" class="calendar" aria-live="polite"></div>
-      <div id="driverRidesView" style="display:none;">
-        <div class="admin-toolbar" style="margin-bottom:16px;">
-          <button id="backToCalendarBtn" class="btn btn-ghost" style="margin-right:auto;">← Back to Calendar</button>
-          <label>Select Date: <input type="date" id="driverRidesDate"></label>
-          <select id="driverRidesDriverSelect">
-            <option value="">Select Driver</option>
-          </select>
-        </div>
-        <div id="driverRidesList"></div>
-      </div>
+      
+      <div id="driverRidesList" class="rides-list"></div>
     </section>
 
     <!-- Settings Panel -->
@@ -1278,7 +1201,7 @@
         }
         .settings-field input:focus {
           border-color: var(--accent);
-          box-shadow: 0 0 0 3px rgba(62,207,142,.12);
+          box-shadow: 0 0 0 3px rgba(20,184,166,.12);
           outline: none;
         }
         .field-hint {
@@ -1296,7 +1219,7 @@
           background: linear-gradient(135deg,var(--accent),var(--accent-2));
           border: none;
           border-radius: 10px;
-          color: #0a1f14;
+          color: #042f2e;
           cursor: pointer;
           font-size: 14px;
           font-weight: 600;
@@ -1305,7 +1228,7 @@
         }
         .btn-primary:hover {
           transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(62,207,142,.25);
+          box-shadow: 0 4px 12px rgba(20,184,166,.25);
         }
         .btn-primary:active {
           transform: translateY(0);

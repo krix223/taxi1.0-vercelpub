@@ -20,16 +20,30 @@
   const toastsEl = document.getElementById('toasts');
 
   // Tabs & advanced filters panel
-  const tabCalendarBtn = document.getElementById('tabCalendar');
+  const tabDriverRidesBtn = document.getElementById('tabDriverRides');
   const tabPastRidesBtn = document.getElementById('tabPastRides');
   const tabHotelsBtn = document.getElementById('tabHotels');
   const tabSettingsBtn = document.getElementById('tabSettings');
   const tabDriversBtn = document.getElementById('tabDrivers');
-  const panelCalendar = document.getElementById('panelCalendar');
+  const panelDriverRides = document.getElementById('panelDriverRides');
   const panelPastRides = document.getElementById('panelPastRides');
   const panelHotels = document.getElementById('panelHotels');
   const panelSettings = document.getElementById('panelSettings');
   const panelDrivers = document.getElementById('panelDrivers');
+  
+  // Driver Rides tab controls
+  const driverRidesFromDate = document.getElementById('driverRidesFromDate');
+  const driverRidesToDate = document.getElementById('driverRidesToDate');
+  const driverRidesDriverSelect = document.getElementById('driverRidesDriverSelect');
+  const driverRidesStatusFilter = document.getElementById('driverRidesStatusFilter');
+  const driverRidesRefreshBtn = document.getElementById('driverRidesRefreshBtn');
+  const driverRidesExportBtn = document.getElementById('driverRidesExportBtn');
+  const driverRidesPrintBtn = document.getElementById('driverRidesPrintBtn');
+  const driverRidesList = document.getElementById('driverRidesList');
+  const driverRidesTotalEl = document.getElementById('driverRidesTotal');
+  const driverRidesCompletedEl = document.getElementById('driverRidesCompleted');
+  const driverRidesPendingEl = document.getElementById('driverRidesPending');
+  const driverRidesRevenueEl = document.getElementById('driverRidesRevenue');
   const advToggleBtn = document.getElementById('advToggleBtn');
   const advancedPanel = document.getElementById('advancedPanel');
 
@@ -85,7 +99,7 @@
   const translations = {
     en: {
       tabs: {
-        calendar: 'Calendar',
+        driverRides: 'Driver Rides',
         pastRides: 'Past Rides',
         hotels: 'Hotels',
         settings: 'Settings',
@@ -123,7 +137,7 @@
     },
     sq: {
       tabs: {
-        calendar: 'Kalendari',
+        driverRides: 'Udhëtimet e Shoferëve',
         pastRides: 'Udhëtimet e Kaluara',
         hotels: 'Hotelet',
         settings: 'Cilësimet',
@@ -162,7 +176,7 @@
   };
 
   let ADMIN_TOKEN = localStorage.getItem('ADMIN_TOKEN') || '';
-  let currentView = 'calendar'; // 'calendar' or 'driver'
+  let currentView = 'driverrides'; // 'driverrides' is now the default
   let loadDriverRidesFn = null;
   
   // Login screen elements
@@ -354,7 +368,7 @@
     const t = translations[currentLang];
     
     // Update tabs
-    if (tabCalendarBtn) tabCalendarBtn.textContent = t.tabs.calendar;
+    if (tabDriverRidesBtn) tabDriverRidesBtn.textContent = t.tabs.driverRides;
     if (tabPastRidesBtn) tabPastRidesBtn.textContent = t.tabs.pastRides;
     if (tabHotelsBtn) tabHotelsBtn.textContent = t.tabs.hotels;
     if (tabSettingsBtn) tabSettingsBtn.textContent = t.tabs.settings;
@@ -646,9 +660,9 @@
     currentActiveTab = name;
     
     // buttons
-    [tabCalendarBtn, tabPastRidesBtn, tabHotelsBtn, tabSettingsBtn, tabDriversBtn, tabSuperAdminBtn].forEach(btn=>{
+    [tabDriverRidesBtn, tabPastRidesBtn, tabHotelsBtn, tabSettingsBtn, tabDriversBtn, tabSuperAdminBtn].forEach(btn=>{
       if (!btn) return;
-      const isActive = (btn === tabCalendarBtn && name==='calendar') 
+      const isActive = (btn === tabDriverRidesBtn && name==='driverrides') 
         || (btn === tabPastRidesBtn && name==='pastrides')
         || (btn === tabHotelsBtn && name==='hotels') 
         || (btn === tabSettingsBtn && name==='settings') 
@@ -658,7 +672,7 @@
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
     // panels
-    if (panelCalendar) panelCalendar.hidden = name !== 'calendar';
+    if (panelDriverRides) panelDriverRides.hidden = name !== 'driverrides';
     if (panelPastRides) panelPastRides.hidden = name !== 'pastrides';
     if (panelHotels) panelHotels.hidden = name !== 'hotels';
     if (panelSettings) panelSettings.hidden = name !== 'settings';
@@ -666,6 +680,7 @@
     if (panelSuperAdmin) panelSuperAdmin.hidden = name !== 'superadmin';
     try { localStorage.setItem('ADMIN_TAB', name); } catch {}
     // Lazy load per tab
+    if (name === 'driverrides') { loadDriverRidesTab(); }
     if (name === 'hotels') { loadHotels(); }
     if (name === 'settings') { loadSettings(); }
     if (name === 'drivers') { loadDriversAdmin(); }
@@ -697,10 +712,10 @@
 
     // Tabs: restore last active and wire handlers
     try {
-      const last = (localStorage.getItem('ADMIN_TAB') || 'calendar');
+      const last = (localStorage.getItem('ADMIN_TAB') || 'driverrides');
       activateTab(last);
-    } catch { activateTab('calendar'); }
-    if (tabCalendarBtn) tabCalendarBtn.addEventListener('click', ()=>activateTab('calendar'));
+    } catch { activateTab('driverrides'); }
+    if (tabDriverRidesBtn) tabDriverRidesBtn.addEventListener('click', ()=>activateTab('driverrides'));
     if (tabHotelsBtn) tabHotelsBtn.addEventListener('click', ()=>activateTab('hotels'));
     if (tabSettingsBtn) tabSettingsBtn.addEventListener('click', ()=>activateTab('settings'));
     if (tabDriversBtn) tabDriversBtn.addEventListener('click', ()=>activateTab('drivers'));
@@ -2118,6 +2133,191 @@
     if (typeof window.populateDriverRidesSelect === 'function') {
       window.populateDriverRidesSelect();
     }
+  }
+
+  // Driver Rides Tab - Enhanced version
+  function loadDriverRidesTab() {
+    // Set default date range (last 30 days)
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today);
+    thirtyDaysAgo.setDate(today.getDate() - 30);
+    
+    if (driverRidesFromDate) {
+      driverRidesFromDate.value = thirtyDaysAgo.toISOString().slice(0, 10);
+    }
+    if (driverRidesToDate) {
+      driverRidesToDate.value = today.toISOString().slice(0, 10);
+    }
+    
+    // Populate driver dropdown
+    populateDriverRidesDropdown();
+    
+    // Load rides
+    refreshDriverRidesList();
+  }
+  
+  function populateDriverRidesDropdown() {
+    if (!driverRidesDriverSelect) return;
+    const current = driverRidesDriverSelect.value;
+    driverRidesDriverSelect.innerHTML = '<option value="">All Drivers</option>' +
+      drivers.map(d => `<option value="${d.id}">${escapeHtml(d.name)}${d.phone?` (${escapeHtml(d.phone)})`:''}</option>`).join('');
+    driverRidesDriverSelect.value = current;
+  }
+  
+  async function refreshDriverRidesList() {
+    if (!driverRidesList) return;
+    
+    const fromDate = driverRidesFromDate ? driverRidesFromDate.value : '';
+    const toDate = driverRidesToDate ? driverRidesToDate.value : '';
+    const driverId = driverRidesDriverSelect ? driverRidesDriverSelect.value : '';
+    const statusFilter = driverRidesStatusFilter ? driverRidesStatusFilter.value : 'all';
+    
+    driverRidesList.innerHTML = '<div style="padding:24px; text-align:center; color:var(--muted)">Loading rides…</div>';
+    
+    try {
+      // Build query params
+      const params = new URLSearchParams();
+      if (fromDate) params.append('from', fromDate);
+      if (toDate) params.append('to', toDate);
+      if (driverId) params.append('driverId', driverId);
+      if (statusFilter !== 'all') params.append('status', statusFilter);
+      
+      const res = await fetch(`/api/admin/bookings?${params.toString()}`, { headers: adminHeaders() });
+      if (res.status === 401) { redirectToLogin(); return; }
+      const data = await res.json();
+      const rides = data.bookings || [];
+      
+      renderDriverRidesList(rides, driverId);
+    } catch (e) {
+      driverRidesList.innerHTML = '<div style="padding:24px; text-align:center; color:var(--danger)">Failed to load rides</div>';
+    }
+  }
+  
+  function renderDriverRidesList(rides, selectedDriverId) {
+    if (!rides.length) {
+      driverRidesList.innerHTML = '<div style="padding:24px; text-align:center; color:var(--muted)">No rides found matching your criteria.</div>';
+      updateDriverRidesStats(0, 0, 0, 0);
+      return;
+    }
+    
+    // Calculate stats
+    const total = rides.length;
+    const completed = rides.filter(r => r.status === 'completed').length;
+    const pending = rides.filter(r => r.status === 'booked').length;
+    const revenue = rides.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
+    
+    updateDriverRidesStats(total, completed, pending, revenue);
+    
+    // Group by driver if showing all drivers
+    if (!selectedDriverId) {
+      const byDriver = {};
+      rides.forEach(r => {
+        const key = r.driverId || 'unassigned';
+        if (!byDriver[key]) byDriver[key] = { driver: null, rides: [] };
+        byDriver[key].rides.push(r);
+        if (r.driverId && !byDriver[key].driver) {
+          const driver = drivers.find(d => d.id == r.driverId);
+          byDriver[key].driver = driver;
+        }
+      });
+      
+      let html = '';
+      Object.entries(byDriver).forEach(([driverId, data]) => {
+        const driverName = data.driver ? data.driver.name : 'Unassigned';
+        html += `
+          <div class="driver-rides-group">
+            <h3 style="margin: 16px 0 8px; color: var(--primary);">${escapeHtml(driverName)} (${data.rides.length} rides)</h3>
+            ${renderRidesTable(data.rides)}
+          </div>
+        `;
+      });
+      driverRidesList.innerHTML = html;
+    } else {
+      driverRidesList.innerHTML = renderRidesTable(rides);
+    }
+  }
+  
+  function renderRidesTable(rides) {
+    return `
+      <table class="rides-table" style="width:100%; border-collapse:collapse;">
+        <thead>
+          <tr style="background:var(--bg-secondary);">
+            <th style="padding:8px; text-align:left;">Date</th>
+            <th style="padding:8px; text-align:left;">Time</th>
+            <th style="padding:8px; text-align:left;">Passenger</th>
+            <th style="padding:8px; text-align:left;">Route</th>
+            <th style="padding:8px; text-align:left;">Status</th>
+            <th style="padding:8px; text-align:right;">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rides.map(r => `
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:8px;">${escapeHtml(r.date || '-')}</td>
+              <td style="padding:8px;">${escapeHtml(r.time || '-')}</td>
+              <td style="padding:8px;">
+                <div>${escapeHtml(r.name || '-')}</div>
+                <div style="font-size:12px; color:var(--muted);">${escapeHtml(r.phone || '')}</div>
+              </td>
+              <td style="padding:8px;">
+                <div>${escapeHtml(r.pickup || '-')}</div>
+                <div style="font-size:12px; color:var(--muted);">→ ${escapeHtml(r.dropoff || '-')}</div>
+              </td>
+              <td style="padding:8px;">
+                <span class="status-badge status-${r.status || 'booked'}">${escapeHtml(r.status || 'booked')}</span>
+              </td>
+              <td style="padding:8px; text-align:right;">€${parseFloat(r.price || 0).toFixed(2)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+  
+  function updateDriverRidesStats(total, completed, pending, revenue) {
+    if (driverRidesTotalEl) driverRidesTotalEl.textContent = total;
+    if (driverRidesCompletedEl) driverRidesCompletedEl.textContent = completed;
+    if (driverRidesPendingEl) driverRidesPendingEl.textContent = pending;
+    if (driverRidesRevenueEl) driverRidesRevenueEl.textContent = '€' + revenue.toFixed(2);
+  }
+  
+  function exportDriverRidesCSV() {
+    const fromDate = driverRidesFromDate ? driverRidesFromDate.value : '';
+    const toDate = driverRidesToDate ? driverRidesToDate.value : '';
+    const driverId = driverRidesDriverSelect ? driverRidesDriverSelect.value : '';
+    const statusFilter = driverRidesStatusFilter ? driverRidesStatusFilter.value : 'all';
+    
+    // Build CSV export URL
+    const params = new URLSearchParams();
+    params.append('format', 'csv');
+    if (fromDate) params.append('from', fromDate);
+    if (toDate) params.append('to', toDate);
+    if (driverId) params.append('driverId', driverId);
+    if (statusFilter !== 'all') params.append('status', statusFilter);
+    
+    // Download
+    window.location.href = `/api/admin/bookings/export?${params.toString()}`;
+  }
+  
+  function printDriverRidesReport() {
+    window.print();
+  }
+  
+  // Wire up Driver Rides tab controls
+  if (driverRidesRefreshBtn) {
+    driverRidesRefreshBtn.addEventListener('click', refreshDriverRidesList);
+  }
+  if (driverRidesExportBtn) {
+    driverRidesExportBtn.addEventListener('click', exportDriverRidesCSV);
+  }
+  if (driverRidesPrintBtn) {
+    driverRidesPrintBtn.addEventListener('click', printDriverRidesReport);
+  }
+  if (driverRidesDriverSelect) {
+    driverRidesDriverSelect.addEventListener('change', refreshDriverRidesList);
+  }
+  if (driverRidesStatusFilter) {
+    driverRidesStatusFilter.addEventListener('change', refreshDriverRidesList);
   }
 
   async function loadHotels(){
