@@ -20,11 +20,13 @@
   const toastsEl = document.getElementById('toasts');
 
   // Tabs & advanced filters panel
+  const tabCalendarBtn = document.getElementById('tabCalendar');
   const tabDriverRidesBtn = document.getElementById('tabDriverRides');
   const tabPastRidesBtn = document.getElementById('tabPastRides');
   const tabHotelsBtn = document.getElementById('tabHotels');
   const tabSettingsBtn = document.getElementById('tabSettings');
   const tabDriversBtn = document.getElementById('tabDrivers');
+  const panelCalendar = document.getElementById('panelCalendar');
   const panelDriverRides = document.getElementById('panelDriverRides');
   const panelPastRides = document.getElementById('panelPastRides');
   const panelHotels = document.getElementById('panelHotels');
@@ -94,83 +96,551 @@
   const hotelsListEl = document.getElementById('hotelsList');
 
   const langSelect = document.getElementById('langSelect');
-  let currentLang = localStorage.getItem('ADMIN_LANG') || 'en';
+  let currentLang = localStorage.getItem('ADMIN_LANG') || 'sq';
   
   const translations = {
     en: {
       tabs: {
-        driverRides: 'Driver Rides',
-        pastRides: 'Past Rides',
-        hotels: 'Hotels',
-        settings: 'Settings',
-        drivers: 'Drivers'
+        calendar: '📅 Calendar',
+        driverRides: '📊 Driver Rides',
+        pastRides: '📋 Past Rides',
+        hotels: '🏨 Hotels',
+        settings: '⚙️ Settings',
+        drivers: '👤 Drivers',
+        superAdmin: '🔐 SUPERADMIN'
       },
-      dateFilter: {
+      calendar: {
+        today: 'Today',
+        previousMonth: 'Previous month',
+        nextMonth: 'Next month',
+        publicSite: '← Public site',
+        allStatuses: 'All statuses',
+        booked: 'Booked',
+        confirmed: 'Confirmed',
+        completed: 'Completed',
+        cancelled: 'Cancelled',
+        allDrivers: 'All drivers',
+        unassigned: 'Unassigned',
+        unassignedOnly: 'Unassigned only',
+        refresh: 'Refresh',
+        exportCSV: 'Export CSV',
+        clickForDetails: 'Click booking for details',
+        legend: {
+          needsDriver: 'Needs Driver',
+          needsConfirm: 'Needs Confirm',
+          ready: 'Ready',
+          done: 'Done',
+          cancelled: 'Cancelled'
+        },
+        summary: {
+          total: 'Total',
+          revenue: 'Revenue',
+          confirmed: 'Confirmed',
+          assigned: 'Assigned',
+          unassigned: 'Unassigned',
+          unconfirmed: 'Unconfirmed'
+        }
+      },
+      pastRides: {
+        title: 'Completed Rides (Last 30 Days)',
+        refresh: 'Refresh',
+        exportCSV: 'Export CSV',
+        totalRides: 'Total Rides',
+        revenue: 'Revenue (EUR)',
+        noRides: 'No completed rides in the last 30 days.',
+        loading: 'Loading completed rides…',
+        failed: 'Failed to load completed rides'
+      },
+      driverRides: {
+        title: 'Rides by Driver',
         dateFrom: 'Date from',
         dateTo: 'to',
-        quickRange: {
-          today: 'Today',
-          tomorrow: 'Tomorrow',
-          week: 'This week'
+        allDrivers: 'All Drivers',
+        allStatus: 'All Status',
+        booked: 'Booked',
+        completed: 'Completed',
+        cancelled: 'Cancelled',
+        refresh: 'Refresh',
+        exportCSV: 'Export CSV',
+        print: 'Print',
+        publicSite: '← Public site',
+        totalRides: 'Total Rides',
+        completed: 'Completed',
+        pending: 'Pending',
+        revenue: 'Revenue (EUR)',
+        noRides: 'No rides found for selected criteria.',
+        loading: 'Loading rides…',
+        driver: 'Driver',
+        route: 'Route',
+        passenger: 'Passenger',
+        status: 'Status',
+        price: 'Price'
+      },
+      settings: {
+        title: 'Settings',
+        price: {
+          title: 'Price Settings',
+          description: 'Configure the price that appears on the public website and booking forms.',
+          defaultPriceLabel: 'Default Price Label',
+          placeholder: 'e.g., 2000 ALL / 20 EUR',
+          hint: 'This price will be shown on the main page and all hotel landing pages.',
+          save: 'Save Changes',
+          saved: 'Settings saved',
+          failed: 'Failed to save settings'
+        },
+        telegram: {
+          title: 'Telegram Notifications',
+          description: 'Configure Telegram chat ID to receive notifications for new bookings, confirmations, and cancellations. Bot token is configured in environment variables.',
+          chatId: 'Telegram Chat ID',
+          placeholder: 'e.g., 123456789',
+          hint: 'Your chat ID. Send a message to your bot, then visit:',
+          note: 'Bot token is configured in the .env file (TELEGRAM_BOT_TOKEN) and cannot be changed from the UI.',
+          save: 'Save Telegram Settings'
+        },
+        capacity: {
+          title: 'Booking Capacity Limits',
+          description: 'Set maximum number of reservations allowed per time slot and per 3-hour window.',
+          maxPerSlot: 'Max Reservations Per Time Slot',
+          maxPerSlotHint: 'Maximum number of bookings allowed at the same time (e.g., max 5 at 13:00). Default: 8',
+          maxPer3Hours: 'Max Reservations Per 3-Hour Window',
+          maxPer3HoursHint: 'Maximum bookings allowed in any 3-hour time span. Leave empty or set to 0 to disable this limit.',
+          save: 'Save Capacity Settings'
+        },
+        banner: {
+          title: 'Site Banner Image',
+          description: 'Upload a banner image for the main homepage. Recommended size: 1920x640px or similar wide format. Supported formats: JPEG, PNG, WebP.',
+          upload: 'Upload Banner Image',
+          hint: 'Select an image file to upload. Maximum file size: 5MB.',
+          current: 'Current banner:',
+          none: 'None',
+          viewCurrent: 'View current banner',
+          save: 'Upload Banner'
+        }
+      },
+      drivers: {
+        title: 'Drivers',
+        name: 'Name',
+        namePlaceholder: 'Driver name',
+        phone: 'Phone',
+        phonePlaceholder: 'e.g., +3556xxxxxxx',
+        carPlate: 'Car plate',
+        carPlatePlaceholder: 'e.g., AB 123 CD',
+        car: 'Car',
+        carPlaceholder: 'e.g., VW Passat (black)',
+        add: 'Add driver',
+        edit: 'Edit',
+        save: 'Save',
+        cancel: 'Cancel',
+        delete: 'Delete',
+        confirmDelete: 'Delete this driver?',
+        active: 'Active',
+        inactive: 'Inactive'
+      },
+      hotels: {
+        title: 'Hotels',
+        slug: 'Slug',
+        slugPlaceholder: 'e.g., x16 or plaza-tirana',
+        displayName: 'Display name',
+        displayNamePlaceholder: 'e.g., Hotel Plaza Tirana',
+        priceLabel: 'Price label (optional)',
+        pricePlaceholder: 'e.g., 1600 ALL / 16 EUR',
+        active: 'Active',
+        inactive: 'Inactive',
+        add: 'Add hotel',
+        edit: 'Edit',
+        save: 'Save',
+        cancel: 'Cancel',
+        delete: 'Delete',
+        confirmDelete: 'Delete this hotel?',
+        status: 'Status'
+      },
+      superAdmin: {
+        title: '🔐 Super Admin',
+        description: 'Configure security monitoring and health alerts via Telegram.',
+        password: {
+          title: 'Super Admin Password',
+          description: 'Set a password to protect access to the Super Admin section. This password is separate from your regular admin password.',
+          password: 'Super Admin Password',
+          passwordPlaceholder: 'Enter new password',
+          hint: 'Set a strong password to protect the Super Admin section. Leave empty to keep current password.',
+          confirm: 'Confirm Password',
+          confirmPlaceholder: 'Confirm new password',
+          save: 'Save Password'
+        },
+        bot: {
+          title: 'Security Monitoring Bot',
+          description: 'Configure a Telegram chat ID to receive alerts about site health and failed login attempts. Bot token is configured in environment variables.',
+          chatId: 'Telegram Chat ID',
+          placeholder: 'e.g., 123456789',
+          hint: 'Your chat ID where you want to receive alerts. Send a message to your bot, then visit:',
+          note: 'Bot token is configured in the .env file (SUPERADMIN_BOT_TOKEN) and cannot be changed from the UI.',
+          save: 'Save Super Admin Settings',
+          test: 'Test Bot'
+        },
+        health: {
+          title: 'System Health',
+          description: 'Current system status and monitoring information.',
+          status: 'Status:',
+          checking: 'Checking...',
+          uptime: 'Uptime:',
+          lastCheck: 'Last Health Check:',
+          failedLogins: 'Failed Login Attempts (24h):',
+          refresh: 'Refresh Health Status'
+        },
+        clearDb: {
+          title: '⚠️ Clear All Database',
+          description: 'This will permanently delete ALL data from the database including bookings, drivers, hotels, and settings. This action requires 2FA verification via Telegram.',
+          verificationCode: 'Verification Code',
+          codePlaceholder: 'Enter 6-digit code from Telegram',
+          codeHint: 'Check your Telegram for the verification code. Code expires in 5 minutes.',
+          request: 'Request Database Clear',
+          verify: 'Clear Database'
+        },
+        modal: {
+          title: '🔐 Super Admin Access',
+          requesting: 'Requesting verification code...',
+          codeLabel: 'Verification Code',
+          codePlaceholder: 'Enter 6-digit code',
+          codeHint: 'Check your Super Admin Telegram for the verification code.',
+          requestCode: 'Request Code',
+          verify: 'Verify'
+        }
+      },
+      login: {
+        username: 'Username',
+        password: 'Password',
+        submit: 'Login',
+        sending: 'Sending code...',
+        verifying: 'Verifying...',
+        verify: 'Verify',
+        usernamePlaceholder: 'Enter username',
+        passwordPlaceholder: 'Enter password',
+        codePlaceholder: 'Enter 6-digit code',
+        error: {
+          empty: 'Please enter both username and password',
+          invalidCode: 'Please enter a valid 6-digit code',
+          invalid: 'Invalid credentials',
+          verifyFailed: 'Invalid verification code',
+          failed: 'Login failed. Please try again.',
+          verificationFailed: 'Verification failed. Please try again.'
+        },
+        success: {
+          codeSent: 'Verification code sent to your Telegram'
+        }
+      },
+      admin: {
+        title: 'Admin Panel',
+        subtitle: 'Manage bookings, drivers, hotels, and settings'
+      },
+      modal: {
+        booking: {
+          when: 'When',
+          route: 'Route',
+          pickup: 'Pickup',
+          dropoff: 'Dropoff',
+          name: 'Name',
+          phone: 'Phone',
+          passenger: 'Passenger',
+          notes: 'Notes',
+          driver: 'Driver',
+          assignDriver: 'Assign driver',
+          unassigned: 'Unassigned',
+          reservation: 'Reservation',
+          save: 'Save',
+          confirm: 'Confirm',
+          markCompleted: 'Mark Completed',
+          cancel: 'Cancel Booking',
+          copy: 'Copy',
+          contactWhatsApp: 'Contact via WhatsApp',
+          close: 'Close'
         }
       },
       actions: {
-        refresh: 'Refresh',
-        export: 'Export CSV',
-        advancedFilters: 'Advanced filters',
-        publicSite: '← Public site'
+        save: 'Save',
+        cancel: 'Cancel',
+        edit: 'Edit',
+        delete: 'Delete',
+        confirm: 'Confirm',
+        refresh: 'Refresh'
       },
-      filters: {
-        anyDriver: 'Any driver',
-        unassigned: 'Unassigned',
-        status: {
-          all: 'All',
-          booked: 'Booked',
-          completed: 'Completed',
-          cancelled: 'Cancelled'
-        }
-      },
-      stats: {
-        totalRides: 'Total Rides',
-        revenue: 'Revenue (EUR)'
+      messages: {
+        saved: 'Saved successfully',
+        deleted: 'Deleted successfully',
+        error: 'An error occurred',
+        loading: 'Loading...',
+        noData: 'No data available'
       }
     },
     sq: {
       tabs: {
-        driverRides: 'Udhëtimet e Shoferëve',
-        pastRides: 'Udhëtimet e Kaluara',
-        hotels: 'Hotelet',
-        settings: 'Cilësimet',
-        drivers: 'Shoferët'
+        calendar: '📅 Kalendari',
+        driverRides: '📊 Udhëtimet e Shoferëve',
+        pastRides: '📋 Udhëtimet e Kaluara',
+        hotels: '🏨 Hotelet',
+        settings: '⚙️ Cilësimet',
+        drivers: '👤 Shoferët',
+        superAdmin: '🔐 SUPERADMIN'
       },
-      dateFilter: {
+      calendar: {
+        today: 'Sot',
+        previousMonth: 'Muaji i kaluar',
+        nextMonth: 'Muaji tjetër',
+        publicSite: '← Faqja publike',
+        allStatuses: 'Të gjitha statuset',
+        booked: 'Rezervuar',
+        confirmed: 'Konfirmuar',
+        completed: 'Përfunduar',
+        cancelled: 'Anuluar',
+        allDrivers: 'Të gjithë shoferët',
+        unassigned: 'Pa caktuar',
+        unassignedOnly: 'Vetëm të pacaktuara',
+        refresh: 'Rifresko',
+        exportCSV: 'Eksporto CSV',
+        clickForDetails: 'Kliko për detaje',
+        legend: {
+          needsDriver: 'Ka nevojë për Shofer',
+          needsConfirm: 'Ka nevojë për Konfirmim',
+          ready: 'Gati',
+          done: 'Përfunduar',
+          cancelled: 'Anuluar'
+        },
+        summary: {
+          total: 'Total',
+          revenue: 'Të ardhura',
+          confirmed: 'Konfirmuar',
+          assigned: 'Caktuar',
+          unassigned: 'Pa caktuar',
+          unconfirmed: 'Pa konfirmuar'
+        }
+      },
+      pastRides: {
+        title: 'Udhëtimet e Përfunduara (30 Ditët e Fundit)',
+        refresh: 'Rifresko',
+        exportCSV: 'Eksporto CSV',
+        totalRides: 'Total Udhëtime',
+        revenue: 'Të ardhura (EUR)',
+        noRides: 'Nuk ka udhëtime të përfunduara në 30 ditët e fundit.',
+        loading: 'Duke ngarkuar udhëtimet...',
+        failed: 'Dështoi ngarkimi i udhëtimeve'
+      },
+      driverRides: {
+        title: 'Udhëtimet sipas Shoferit',
         dateFrom: 'Data nga',
         dateTo: 'deri',
-        quickRange: {
-          today: 'Sot',
-          tomorrow: 'Nesër',
-          week: 'Kjo javë'
+        allDrivers: 'Të gjithë Shoferët',
+        allStatus: 'Të gjitha Statuset',
+        booked: 'Rezervuar',
+        completed: 'Përfunduar',
+        cancelled: 'Anuluar',
+        refresh: 'Rifresko',
+        exportCSV: 'Eksporto CSV',
+        print: 'Printo',
+        publicSite: '← Faqja publike',
+        totalRides: 'Total Udhëtime',
+        completed: 'Përfunduar',
+        pending: 'Në pritje',
+        revenue: 'Të ardhura (EUR)',
+        noRides: 'Nuk u gjetën udhëtime për kriteret e zgjedhura.',
+        loading: 'Duke ngarkuar udhëtimet...',
+        driver: 'Shoferi',
+        route: 'Rruga',
+        passenger: 'Pasagjeri',
+        status: 'Statusi',
+        price: 'Çmimi'
+      },
+      settings: {
+        title: 'Cilësimet',
+        price: {
+          title: 'Cilësimet e Çmimeve',
+          description: 'Konfiguro çmimin që shfaqet në faqen publike dhe formularët e rezervimit.',
+          defaultPriceLabel: 'Etiketa e Çmimit Parazgjedhur',
+          placeholder: 'p.sh., 2000 ALL / 20 EUR',
+          hint: 'Ky çmim do të shfaqet në faqen kryesore dhe të gjitha faqet e hoteleve.',
+          save: 'Ruaj Ndryshimet',
+          saved: 'Cilësimet u ruajtën',
+          failed: 'Dështoi ruajtja e cilësimeve'
+        },
+        telegram: {
+          title: 'Njoftimet përmes Telegram',
+          description: 'Konfiguro ID-në e bisedës në Telegram për të marrë njoftime për rezervime të reja, konfirmime dhe anulime. Tokeni i botit është konfiguruar në variablat e mjedisit.',
+          chatId: 'ID e Bisedës në Telegram',
+          placeholder: 'p.sh., 123456789',
+          hint: 'ID-ja juaj e bisedës. Dërgoni një mesazh te boti juaj, pastaj vizitoni:',
+          note: 'Tokeni i botit është konfiguruar në skedarin .env (TELEGRAM_BOT_TOKEN) dhe nuk mund të ndryshohet nga UI.',
+          save: 'Ruaj Cilësimet e Telegram'
+        },
+        capacity: {
+          title: 'Kufizimet e Kapacitetit të Rezervimeve',
+          description: 'Vendos numrin maksimal të rezervimeve të lejuara për çdo slot kohor dhe për çdo dritare 3-orëshe.',
+          maxPerSlot: 'Maksimumi i Rezervimeve për Slot Kohor',
+          maxPerSlotHint: 'Numri maksimal i rezervimeve të lejuara në të njëjtën kohë (p.sh., maks 5 në 13:00). Parazgjedhur: 8',
+          maxPer3Hours: 'Maksimumi i Rezervimeve për Dritare 3-Orëshe',
+          maxPer3HoursHint: 'Maksimumi i rezervimeve të lejuara në çdo periudhë 3-orëshe. Lëre bosh ose vendos 0 për të çaktivizuar këtë kufizim.',
+          save: 'Ruaj Cilësimet e Kapacitetit'
+        },
+        banner: {
+          title: 'Imazhi i Bannerit të Faqes',
+          description: 'Ngarko një imazh banner për faqen kryesore. Madhësia e rekomanduar: 1920x640px ose format i ngjashëm i gjerë. Formatet e mbështetura: JPEG, PNG, WebP.',
+          upload: 'Ngarko Imazh Banneri',
+          hint: 'Zgjidh një skedar imazh për të ngarkuar. Madhësia maksimale: 5MB.',
+          current: 'Banneri aktual:',
+          none: 'Asnjë',
+          viewCurrent: 'Shiko bannerin aktual',
+          save: 'Ngarko Banner'
+        }
+      },
+      drivers: {
+        title: 'Shoferët',
+        name: 'Emri',
+        namePlaceholder: 'Emri i shoferit',
+        phone: 'Telefoni',
+        phonePlaceholder: 'p.sh., +3556xxxxxxx',
+        carPlate: 'Targat',
+        carPlatePlaceholder: 'p.sh., AB 123 CD',
+        car: 'Makina',
+        carPlaceholder: 'p.sh., VW Passat (e zezë)',
+        add: 'Shto shofer',
+        edit: 'Ndrysho',
+        save: 'Ruaj',
+        cancel: 'Anulo',
+        delete: 'Fshi',
+        confirmDelete: 'Fshi këtë shofer?',
+        active: 'Aktiv',
+        inactive: 'Jo aktiv'
+      },
+      hotels: {
+        title: 'Hotelet',
+        slug: 'Slug',
+        slugPlaceholder: 'p.sh., x16 ose plaza-tirana',
+        displayName: 'Emri i shfaqur',
+        displayNamePlaceholder: 'p.sh., Hotel Plaza Tirana',
+        priceLabel: 'Etiketa e çmimit (opsionale)',
+        pricePlaceholder: 'p.sh., 1600 ALL / 16 EUR',
+        active: 'Aktiv',
+        inactive: 'Jo aktiv',
+        add: 'Shto hotel',
+        edit: 'Ndrysho',
+        save: 'Ruaj',
+        cancel: 'Anulo',
+        delete: 'Fshi',
+        confirmDelete: 'Fshi këtë hotel?',
+        status: 'Statusi'
+      },
+      superAdmin: {
+        title: '🔐 Super Admin',
+        description: 'Konfiguro monitorimin e sigurisë dhe njoftimet e shëndetit përmes Telegram.',
+        password: {
+          title: 'Fjalëkalimi i Super Admin',
+          description: 'Vendos një fjalëkalim për të mbrojtur aksesin në seksionin Super Admin. Ky fjalëkalim është i ndryshëm nga fjalëkalimi juaj i zakonshëm i admin.',
+          password: 'Fjalëkalimi i Super Admin',
+          passwordPlaceholder: 'Vendos fjalëkalim të ri',
+          hint: 'Vendos një fjalëkalim të fortë për të mbrojtur seksionin Super Admin. Lëre bosh për të mbajtur fjalëkalimin aktual.',
+          confirm: 'Konfirmo Fjalëkalimin',
+          confirmPlaceholder: 'Konfirmo fjalëkalimin e ri',
+          save: 'Ruaj Fjalëkalimin'
+        },
+        bot: {
+          title: 'Boti i Monitorimit të Sigurisë',
+          description: 'Konfiguro një ID bisede në Telegram për të marrë njoftime për shëndetin e faqes dhe përpjekjet e dështuara për hyrje. Tokeni i botit është konfiguruar në variablat e mjedisit.',
+          chatId: 'ID e Bisedës në Telegram',
+          placeholder: 'p.sh., 123456789',
+          hint: 'ID-ja juaj e bisedës ku doni të merrni njoftime. Dërgoni një mesazh te boti juaj, pastaj vizitoni:',
+          note: 'Tokeni i botit është konfiguruar në skedarin .env (SUPERADMIN_BOT_TOKEN) dhe nuk mund të ndryshohet nga UI.',
+          save: 'Ruaj Cilësimet e Super Admin',
+          test: 'Testo Bot'
+        },
+        health: {
+          title: 'Shëndeti i Sistemit',
+          description: 'Statusi aktual i sistemit dhe informacioni i monitorimit.',
+          status: 'Statusi:',
+          checking: 'Duke kontrolluar...',
+          uptime: 'Koha e funksionimit:',
+          lastCheck: 'Kontrolli i fundit:',
+          failedLogins: 'Përpjekjet e dështuara për hyrje (24h):',
+          refresh: 'Rifresko Statusin e Shëndetit'
+        },
+        clearDb: {
+          title: '⚠️ Pastro të Gjithë Bazën e të Dhënave',
+          description: 'Kjo do të fshijë PERGJITHMONË të GJITHA të dhënat nga baza e të dhënave duke përfshirë rezervimet, shoferët, hotelet dhe cilësimet. Kjo veprim kërkon verifikim 2FA përmes Telegram.',
+          verificationCode: 'Kodi i Verifikimit',
+          codePlaceholder: 'Vendos kodin 6-shifror nga Telegram',
+          codeHint: 'Kontrollo Telegram-in tënd për kodin e verifikimit. Kodi skadon pas 5 minutash.',
+          request: 'Kërko Pastrimin e Bazës së të Dhënave',
+          verify: 'Pastro Bazën e të Dhënave'
+        },
+        modal: {
+          title: '🔐 Akses Super Admin',
+          requesting: 'Duke kërkuar kodin e verifikimit...',
+          codeLabel: 'Kodi i Verifikimit',
+          codePlaceholder: 'Vendos kodin 6-shifror',
+          codeHint: 'Kontrollo Telegram-in Super Admin për kodin e verifikimit.',
+          requestCode: 'Kërko Kod',
+          verify: 'Verifiko'
+        }
+      },
+      login: {
+        username: 'Emri i përdoruesit',
+        password: 'Fjalëkalimi',
+        submit: 'Hyr',
+        sending: 'Duke dërguar kod...',
+        verifying: 'Duke verifikuar...',
+        verify: 'Verifiko',
+        usernamePlaceholder: 'Vendos emrin e përdoruesit',
+        passwordPlaceholder: 'Vendos fjalëkalimin',
+        codePlaceholder: 'Vendos kodin 6-shifror',
+        error: {
+          empty: 'Ju lutem vendosni emrin e përdoruesit dhe fjalëkalimin',
+          invalidCode: 'Ju lutem vendosni një kod 6-shifror të vlefshëm',
+          invalid: 'Kredenciale të pavlefshme',
+          verifyFailed: 'Kodi i verifikimit i pavlefshëm',
+          failed: 'Hyrja dështoi. Ju lutem provoni përsëri.',
+          verificationFailed: 'Verifikimi dështoi. Ju lutem provoni përsëri.'
+        },
+        success: {
+          codeSent: 'Kodi i verifikimit është dërguar në Telegram-in tuaj'
+        }
+      },
+      admin: {
+        title: 'Paneli i Administratorit',
+        subtitle: 'Menaxho rezervimet, shoferët, hotelet dhe cilësimet'
+      },
+      modal: {
+        booking: {
+          when: 'Kur',
+          route: 'Rruga',
+          pickup: 'Nisja',
+          dropoff: 'Destinacioni',
+          name: 'Emri',
+          phone: 'Telefoni',
+          passenger: 'Pasagjeri',
+          notes: 'Shënime',
+          driver: 'Shoferi',
+          assignDriver: 'Cakto shofer',
+          unassigned: 'Pa caktuar',
+          reservation: 'Rezervimi',
+          save: 'Ruaj',
+          confirm: 'Konfirmo',
+          markCompleted: 'Shëno si të Përfunduar',
+          cancel: 'Anulo Rezervimin',
+          copy: 'Kopjo',
+          contactWhatsApp: 'Kontakto përmes WhatsApp',
+          close: 'Mbyll'
         }
       },
       actions: {
-        refresh: 'Rifresko',
-        export: 'Eksporto CSV',
-        advancedFilters: 'Filtra të avancuar',
-        publicSite: '← Faqja publike'
+        save: 'Ruaj',
+        cancel: 'Anulo',
+        edit: 'Ndrysho',
+        delete: 'Fshi',
+        confirm: 'Konfirmo',
+        refresh: 'Rifresko'
       },
-      filters: {
-        anyDriver: 'Çdo shofer',
-        unassigned: 'Pa caktuar',
-        status: {
-          all: 'Të gjitha',
-          booked: 'Rezervuar',
-          completed: 'Përfunduar',
-          cancelled: 'Anuluar'
-        }
-      },
-      stats: {
-        totalRides: 'Total Udhëtime',
-        revenue: 'Të ardhura (EUR)'
+      messages: {
+        saved: 'U ruajt me sukses',
+        deleted: 'U fshi me sukses',
+        error: 'Ndodhi një gabim',
+        loading: 'Duke ngarkuar...',
+        noData: 'Nuk ka të dhëna'
       }
     }
   };
@@ -366,55 +836,247 @@
   // Update UI with translations
   function updateTranslations() {
     const t = translations[currentLang];
-    
+    if (!t) {
+      console.warn('Translations not found for language:', currentLang);
+      return;
+    }
+
+    // Helper function to get nested translation value
+    const getTranslation = (obj, path) => {
+      return path.split('.').reduce((current, key) => current?.[key], obj);
+    };
+
+    // Helper function to set text if element exists
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el && text) el.textContent = text;
+    };
+
+    // Helper function to set placeholder if element exists
+    const setPlaceholder = (id, text) => {
+      const el = document.getElementById(id);
+      if (el && text) el.placeholder = text;
+    };
+
+    // Translate elements with data-i18n attribute
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      const translation = getTranslation(t, key);
+      if (translation) el.textContent = translation;
+    });
+
+    // Translate elements with data-i18n-placeholder attribute
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      const translation = getTranslation(t, key);
+      if (translation) el.placeholder = translation;
+    });
+
+    // Translate elements with data-i18n-title attribute
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const key = el.getAttribute('data-i18n-title');
+      const translation = getTranslation(t, key);
+      if (translation) el.title = translation;
+    });
+
     // Update tabs
+    if (tabCalendarBtn) tabCalendarBtn.textContent = t.tabs.calendar;
     if (tabDriverRidesBtn) tabDriverRidesBtn.textContent = t.tabs.driverRides;
     if (tabPastRidesBtn) tabPastRidesBtn.textContent = t.tabs.pastRides;
     if (tabHotelsBtn) tabHotelsBtn.textContent = t.tabs.hotels;
     if (tabSettingsBtn) tabSettingsBtn.textContent = t.tabs.settings;
     if (tabDriversBtn) tabDriversBtn.textContent = t.tabs.drivers;
-    
-    // Update date filter labels
-    const fromLabel = fromEl?.parentElement;
-    if (fromLabel) fromLabel.textContent = t.dateFilter.dateFrom + ' ';
-    fromLabel?.appendChild(fromEl);
-    
-    const toLabel = toEl?.parentElement;
-    if (toLabel) toLabel.textContent = t.dateFilter.dateTo + ' ';
-    toLabel?.appendChild(toEl);
-    
-    // Update quick range options
-    if (quickEl) {
-      const options = quickEl.options;
-      options[0].textContent = t.dateFilter.quickRange.today;
-      options[1].textContent = t.dateFilter.quickRange.tomorrow;
-      options[2].textContent = t.dateFilter.quickRange.week;
-    }
-    
-    // Update action buttons
-    if (refreshBtn) refreshBtn.textContent = t.actions.refresh;
-    if (exportBtn) refreshBtn.textContent = t.actions.export;
-    if (advToggleBtn) advToggleBtn.textContent = t.actions.advancedFilters;
-    
-    // Update driver filter
-    if (driverFilterEl) {
-      driverFilterEl.options[0].textContent = t.filters.anyDriver;
-      driverFilterEl.options[1].textContent = t.filters.unassigned;
-    }
+    if (tabSuperAdminBtn) tabSuperAdminBtn.textContent = t.tabs.superAdmin;
 
-    // Update status filter
+    // Calendar panel
+    setText('todayBtn', t.calendar.today);
+
+    // Public site links
+    document.querySelectorAll('a.btn-ghost').forEach(link => {
+      if (link.textContent.includes('Public site') || link.textContent.includes('Faqja publike')) {
+        link.textContent = t.calendar.publicSite;
+      }
+    });
+
+    // Status filter
     if (statusFilterEl) {
-      statusFilterEl.options[0].textContent = t.filters.status.all;
-      statusFilterEl.options[1].textContent = t.filters.status.booked;
-      statusFilterEl.options[2].textContent = t.filters.status.completed;
-      statusFilterEl.options[3].textContent = t.filters.status.cancelled;
+      statusFilterEl.options[0].textContent = t.calendar.allStatuses;
+      statusFilterEl.options[1].textContent = t.calendar.booked;
+      statusFilterEl.options[2].textContent = t.calendar.confirmed;
+      statusFilterEl.options[3].textContent = t.calendar.completed;
+      statusFilterEl.options[4].textContent = t.calendar.cancelled;
     }
 
-    // Update past rides stats labels
-    const totalRidesLabel = document.querySelector('.stat-card .label');
-    if (totalRidesLabel) totalRidesLabel.textContent = t.stats.totalRides;
-    const revenueLabel = document.querySelectorAll('.stat-card .label')[1];
-    if (revenueLabel) revenueLabel.textContent = t.stats.revenue;
+    // Driver filter
+    if (driverFilterEl) {
+      driverFilterEl.options[0].textContent = t.calendar.allDrivers;
+      driverFilterEl.options[1].textContent = t.calendar.unassigned;
+    }
+
+    // Checkbox label for unassigned only
+    const unassignedLabel = document.querySelector('label.checkbox-label');
+    if (unassignedLabel) {
+      const checkbox = unassignedLabel.querySelector('input');
+      if (checkbox) {
+        unassignedLabel.textContent = '';
+        unassignedLabel.prepend(checkbox);
+        unassignedLabel.appendChild(document.createTextNode(' ' + t.calendar.unassignedOnly));
+      }
+    }
+
+    // Calendar legend
+    const legendItems = document.querySelectorAll('#calendarLegend .legend-item');
+    if (legendItems.length >= 5) {
+      legendItems[0].innerHTML = `<span class="sw red"></span> ${t.calendar.legend.needsDriver}`;
+      legendItems[1].innerHTML = `<span class="sw orange"></span> ${t.calendar.legend.needsConfirm}`;
+      legendItems[2].innerHTML = `<span class="sw green"></span> ${t.calendar.legend.ready}`;
+      legendItems[3].innerHTML = `<span class="sw done"></span> ${t.calendar.legend.done}`;
+      legendItems[4].innerHTML = `<span class="sw cxl"></span> ${t.calendar.legend.cancelled}`;
+    }
+
+    // Calendar hint text
+    const calendarHint = document.querySelector('#calendarLegend span[style*="margin-left:auto"]');
+    if (calendarHint) {
+      calendarHint.textContent = t.calendar.clickForDetails;
+    }
+
+    // Buttons
+    if (refreshBtn) refreshBtn.textContent = t.calendar.refresh;
+    if (exportBtn) exportBtn.textContent = t.calendar.exportCSV;
+
+    // Past Rides Panel
+    const pastRidesTitle = document.querySelector('#panelPastRides h2');
+    if (pastRidesTitle) pastRidesTitle.textContent = t.pastRides.title;
+    setText('refreshPastBtn', t.pastRides.refresh);
+    setText('exportPastBtn', t.pastRides.exportCSV);
+
+    const pastRidesLabels = document.querySelectorAll('#panelPastRides .stat-card .label');
+    if (pastRidesLabels.length >= 2) {
+      pastRidesLabels[0].textContent = t.pastRides.totalRides;
+      pastRidesLabels[1].textContent = t.pastRides.revenue;
+    }
+
+    // Driver Rides Panel
+    const driverRidesTitle = document.querySelector('#panelDriverRides h2');
+    if (driverRidesTitle) driverRidesTitle.textContent = t.driverRides.title;
+
+    // Driver Rides status filter
+    const driverRidesStatusFilter = document.getElementById('driverRidesStatusFilter');
+    if (driverRidesStatusFilter) {
+      driverRidesStatusFilter.options[0].textContent = t.driverRides.allStatus;
+      driverRidesStatusFilter.options[1].textContent = t.driverRides.booked;
+      driverRidesStatusFilter.options[2].textContent = t.driverRides.completed;
+      driverRidesStatusFilter.options[3].textContent = t.driverRides.cancelled;
+    }
+
+    setText('driverRidesRefreshBtn', t.driverRides.refresh);
+    setText('driverRidesExportBtn', t.driverRides.exportCSV);
+    setText('driverRidesPrintBtn', t.driverRides.print);
+
+    const driverRidesLabels = document.querySelectorAll('#panelDriverRides .stat-card .label');
+    if (driverRidesLabels.length >= 4) {
+      driverRidesLabels[0].textContent = t.driverRides.totalRides;
+      driverRidesLabels[1].textContent = t.driverRides.completed;
+      driverRidesLabels[2].textContent = t.driverRides.pending;
+      driverRidesLabels[3].textContent = t.driverRides.revenue;
+    }
+
+    // Settings Panel
+    const settingsTitle = document.querySelector('#panelSettings h2');
+    if (settingsTitle) settingsTitle.textContent = t.settings.title;
+
+    // Price Settings
+    const priceSettingsTitle = document.querySelector('#panelSettings .settings-card:nth-child(1) h3');
+    if (priceSettingsTitle) priceSettingsTitle.textContent = t.settings.price.title;
+
+    setText('saveSettingsBtn', t.settings.price.save);
+    setPlaceholder('defaultPriceLabel', t.settings.price.placeholder);
+
+    // Telegram Settings
+    const telegramSettingsTitle = document.querySelector('#panelSettings .settings-card:nth-child(2) h3');
+    if (telegramSettingsTitle) telegramSettingsTitle.textContent = t.settings.telegram.title;
+
+    setText('saveTelegramSettingsBtn', t.settings.telegram.save);
+
+    // Capacity Settings
+    const capacitySettingsTitle = document.querySelector('#panelSettings .settings-card:nth-child(3) h3');
+    if (capacitySettingsTitle) capacitySettingsTitle.textContent = t.settings.capacity.title;
+
+    setText('saveCapacitySettingsBtn', t.settings.capacity.save);
+
+    // Banner Settings
+    const bannerSettingsTitle = document.querySelector('#panelSettings .settings-card:nth-child(4) h3');
+    if (bannerSettingsTitle) bannerSettingsTitle.textContent = t.settings.banner.title;
+
+    setText('saveSiteBannerBtn', t.settings.banner.save);
+
+    // Drivers Panel
+    const driversTitle = document.querySelector('#panelDrivers h2');
+    if (driversTitle) driversTitle.textContent = t.drivers.title;
+
+    setText('addDriverBtn', t.drivers.add);
+    setPlaceholder('newDriverName', t.drivers.namePlaceholder);
+    setPlaceholder('newDriverPhone', t.drivers.phonePlaceholder);
+    setPlaceholder('newDriverPlate', t.drivers.carPlatePlaceholder);
+    setPlaceholder('newDriverCar', t.drivers.carPlaceholder);
+
+    // Hotels Panel
+    const hotelsTitle = document.querySelector('#panelHotels h2');
+    if (hotelsTitle) hotelsTitle.textContent = t.hotels.title;
+
+    setText('createHotelBtn', t.hotels.add);
+    setPlaceholder('hotelSlug', t.hotels.slugPlaceholder);
+    setPlaceholder('hotelName', t.hotels.displayNamePlaceholder);
+    setPlaceholder('hotelPrice', t.hotels.pricePlaceholder);
+
+    // Hotel active select
+    const hotelActiveSelect = document.getElementById('hotelActive');
+    if (hotelActiveSelect) {
+      hotelActiveSelect.options[0].textContent = t.hotels.active;
+      hotelActiveSelect.options[1].textContent = t.hotels.inactive;
+    }
+
+    // Admin Header
+    const adminTitle = document.querySelector('.admin-header h1');
+    if (adminTitle) adminTitle.textContent = t.admin.title;
+    const adminSubtitle = document.querySelector('.admin-header p');
+    if (adminSubtitle) adminSubtitle.textContent = t.admin.subtitle;
+
+    // Login Page
+    setText('loginTitle', t.login.title);
+    setText('loginSubtitle', t.login.subtitle);
+    setText('loginUsernameLabel', t.login.username);
+    setText('loginPasswordLabel', t.login.password);
+    setText('loginSubmitBtn', t.login.submit);
+    setPlaceholder('loginUsername', t.login.usernamePlaceholder);
+    setPlaceholder('loginPassword', t.login.passwordPlaceholder);
+
+    // Super Admin Panel
+    const superAdminTitle = document.querySelector('#panelSuperAdmin h2');
+    if (superAdminTitle) superAdminTitle.textContent = t.superAdmin.title;
+
+    setText('saveSuperAdminPasswordBtn', t.superAdmin.password.save);
+    setText('saveSuperAdminSettingsBtn', t.superAdmin.bot.save);
+    setText('testSuperAdminBotBtn', t.superAdmin.bot.test);
+    setText('refreshHealthBtn', t.superAdmin.health.refresh);
+    setText('clearDbRequestBtn', t.superAdmin.clearDb.request);
+    setText('clearDbVerifyBtn', t.superAdmin.clearDb.verify);
+
+    // Login screen
+    setText('loginTitle', 'Admin Login'); // Keep English for security
+    setText('loginUsernameLabel', t.login.username);
+    setText('loginPasswordLabel', t.login.password);
+    setText('twoFactorCodeLabel', t.superAdmin.clearDb.verificationCode);
+    setPlaceholder('loginUsername', t.login.usernamePlaceholder);
+    setPlaceholder('loginPassword', t.login.passwordPlaceholder);
+    setPlaceholder('twoFactorCode', t.login.codePlaceholder);
+  }
+
+  // Apply initial translations on load
+  try {
+    updateTranslations();
+  } catch (e) {
+    console.error('Translation error:', e);
   }
 
   // UI settings state
@@ -660,9 +1322,10 @@
     currentActiveTab = name;
     
     // buttons
-    [tabDriverRidesBtn, tabPastRidesBtn, tabHotelsBtn, tabSettingsBtn, tabDriversBtn, tabSuperAdminBtn].forEach(btn=>{
+    [tabCalendarBtn, tabDriverRidesBtn, tabPastRidesBtn, tabHotelsBtn, tabSettingsBtn, tabDriversBtn, tabSuperAdminBtn].forEach(btn=>{
       if (!btn) return;
-      const isActive = (btn === tabDriverRidesBtn && name==='driverrides') 
+      const isActive = (btn === tabCalendarBtn && name==='calendar')
+        || (btn === tabDriverRidesBtn && name==='driverrides') 
         || (btn === tabPastRidesBtn && name==='pastrides')
         || (btn === tabHotelsBtn && name==='hotels') 
         || (btn === tabSettingsBtn && name==='settings') 
@@ -672,6 +1335,7 @@
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
     // panels
+    if (panelCalendar) panelCalendar.hidden = name !== 'calendar';
     if (panelDriverRides) panelDriverRides.hidden = name !== 'driverrides';
     if (panelPastRides) panelPastRides.hidden = name !== 'pastrides';
     if (panelHotels) panelHotels.hidden = name !== 'hotels';
@@ -680,6 +1344,7 @@
     if (panelSuperAdmin) panelSuperAdmin.hidden = name !== 'superadmin';
     try { localStorage.setItem('ADMIN_TAB', name); } catch {}
     // Lazy load per tab
+    if (name === 'calendar') { refresh(); }
     if (name === 'driverrides') { loadDriverRidesTab(); }
     if (name === 'hotels') { loadHotels(); }
     if (name === 'settings') { loadSettings(); }
@@ -710,11 +1375,37 @@
       timezone = cfg.timezone || 'UTC';
     } catch {}
 
+    // Initialize calendar dates first before activating tab
+    let currentViewMonth = new Date().getMonth();
+    let currentViewYear = new Date().getFullYear();
+
+    function updateCalendarDates() {
+      const firstDay = new Date(currentViewYear, currentViewMonth, 1);
+      const lastDay = new Date(currentViewYear, currentViewMonth + 1, 0);
+      fromEl.value = isoDate(firstDay);
+      toEl.value = isoDate(lastDay);
+      localStorage.setItem('ADMIN_FROM', fromEl.value);
+      localStorage.setItem('ADMIN_TO', toEl.value);
+    }
+
+    function updateMonthDisplay() {
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                          'July', 'August', 'September', 'October', 'November', 'December'];
+      const monthNameEl = document.getElementById('calendarMonthName');
+      const yearNameEl = document.getElementById('calendarYearName');
+      if (monthNameEl) monthNameEl.textContent = monthNames[currentViewMonth];
+      if (yearNameEl) yearNameEl.textContent = currentViewYear;
+    }
+
+    updateCalendarDates();
+    updateMonthDisplay();
+
     // Tabs: restore last active and wire handlers
     try {
-      const last = (localStorage.getItem('ADMIN_TAB') || 'driverrides');
+      const last = (localStorage.getItem('ADMIN_TAB') || 'calendar');
       activateTab(last);
-    } catch { activateTab('driverrides'); }
+    } catch { activateTab('calendar'); }
+    if (tabCalendarBtn) tabCalendarBtn.addEventListener('click', ()=>activateTab('calendar'));
     if (tabDriverRidesBtn) tabDriverRidesBtn.addEventListener('click', ()=>activateTab('driverrides'));
     if (tabHotelsBtn) tabHotelsBtn.addEventListener('click', ()=>activateTab('hotels'));
     if (tabSettingsBtn) tabSettingsBtn.addEventListener('click', ()=>activateTab('settings'));
@@ -844,20 +1535,6 @@
     // Load settings
     await loadSettings();
 
-    // Date range: automatically set from today to end of current month
-    const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
-    
-    // Get last day of current month
-    const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    const endOfMonthStr = lastDayOfMonth.toISOString().slice(0, 10);
-    
-    // Always set to today -> end of month (don't restore from localStorage)
-    fromEl.value = todayStr;
-    toEl.value = endOfMonthStr;
-    localStorage.setItem('ADMIN_FROM', todayStr);
-    localStorage.setItem('ADMIN_TO', endOfMonthStr);
-
     // Apply UI settings to controls
     if (startHourEl) startHourEl.value = String(ui.hStart).padStart(2,'0');
     if (endHourEl) endHourEl.value = String(ui.hEnd).padStart(2,'0');
@@ -879,8 +1556,58 @@
       }
     } catch {}
 
-    quickEl.addEventListener('change', onQuickRange);
-    fromEl.addEventListener('change', () => { localStorage.setItem('ADMIN_FROM', fromEl.value); refresh(); });
+    const prevMonthBtn = document.getElementById('prevMonthBtn');
+    const nextMonthBtn = document.getElementById('nextMonthBtn');
+    const todayBtn = document.getElementById('todayBtn');
+
+    if (prevMonthBtn) {
+      prevMonthBtn.addEventListener('click', () => {
+        currentViewMonth--;
+        if (currentViewMonth < 0) {
+          currentViewMonth = 11;
+          currentViewYear--;
+        }
+        updateCalendarDates();
+        updateMonthDisplay();
+        refresh();
+      });
+    }
+
+    if (nextMonthBtn) {
+      nextMonthBtn.addEventListener('click', () => {
+        currentViewMonth++;
+        if (currentViewMonth > 11) {
+          currentViewMonth = 0;
+          currentViewYear++;
+        }
+        updateCalendarDates();
+        updateMonthDisplay();
+        refresh();
+      });
+    }
+
+    if (todayBtn) {
+      todayBtn.addEventListener('click', () => {
+        const today = new Date();
+        currentViewMonth = today.getMonth();
+        currentViewYear = today.getFullYear();
+        updateCalendarDates();
+        updateMonthDisplay();
+        refresh();
+      });
+    }
+
+    fromEl.addEventListener('change', () => {
+      // Parse the new date to update navigation
+      const fromDate = new Date(fromEl.value + 'T00:00:00');
+      if (!isNaN(fromDate.getTime())) {
+        currentViewMonth = fromDate.getMonth();
+        currentViewYear = fromDate.getFullYear();
+        updateMonthDisplay();
+      }
+      localStorage.setItem('ADMIN_FROM', fromEl.value);
+      refresh();
+    });
     toEl.addEventListener('change', () => { localStorage.setItem('ADMIN_TO', toEl.value); refresh(); });
 
     // Debounce function for filter changes
@@ -1752,6 +2479,22 @@
     }
   }
 
+  async function markBookingComplete(bookingId) {
+    try {
+      const res = await fetch(`/api/admin/bookings/${bookingId}/status`, {
+        method: 'PATCH',
+        headers: adminHeaders(),
+        body: JSON.stringify({ status: 'completed' })
+      });
+      if (res.status === 401) { redirectToLogin(); return; }
+      if (!res.ok) throw new Error('Update failed');
+      showToast('Marked as completed', 'success');
+      await refresh();
+    } catch(e) {
+      showToast(e.message || 'Failed to update', 'error');
+    }
+  }
+
   async function refresh(){
     try{
       calEl.innerHTML = `<div style="padding:16px; color:var(--muted)">Loading…</div>`;
@@ -1776,23 +2519,6 @@
       calEl.innerHTML = `<div style="padding:12px;color:var(--danger)">Failed to load. Check ADMIN_TOKEN.</div>`;
       showToast(e.message || 'Failed to load', 'error');
     }
-  }
-
-  function onQuickRange(){
-    const v = quickEl.value;
-    const today = new Date();
-    if (v === 'today'){
-      const d = isoDate(today);
-      fromEl.value = d; toEl.value = d;
-    } else if (v === 'tomorrow'){
-      const t = new Date(today); t.setDate(t.getDate()+1);
-      const d = isoDate(t);
-      fromEl.value = d; toEl.value = d;
-    } else {
-      const { start, end } = currentWeekRange();
-      fromEl.value = start; toEl.value = end;
-    }
-    refresh();
   }
 
   function adminHeaders(){
@@ -1944,37 +2670,38 @@
       days.push(new Date(d));
     }
 
-    // Day boxes with full date inside (no header)
+    // Day boxes with header row
     const today = new Date();
     const todayStr = today.toISOString().slice(0,10);
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const dayCols = days.map(d => {
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    // Build header row
+    const headerRow = `<div class="ac-hdr">${dayNames.map(d => `<div>${d}</div>`).join('')}</div>`;
+
+    // Build day cells
+    const dayCols = days.map((d, idx) => {
       const dateStr = d.toISOString().slice(0,10);
       const dayNum = d.getUTCDate();
-      const monthName = monthNames[d.getUTCMonth()];
-      const fullDate = `${dayNum} ${monthName}`;
       const isToday = dateStr === todayStr;
-      return `<div class="day-col" data-date="${dateStr}"><div class="date-number ${isToday ? 'today' : ''}">${fullDate}</div></div>`;
+      const isWeekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+
+      return `<div class="ac-day ${isToday ? 'today' : ''} ${isWeekend ? 'wkend' : ''}" data-date="${dateStr}">
+        <div class="ac-dhead"><span class="ac-dnum">${dayNum}</span></div>
+      </div>`;
     });
 
-    // Use document fragment for initial grid creation
-    const gridFragment = document.createDocumentFragment();
-    const gridEl = document.createElement('div');
-    gridEl.className = 'cal-grid';
-    gridEl.innerHTML = dayCols.join('');
-    gridFragment.appendChild(gridEl);
-    targetEl.innerHTML = '';
-    targetEl.appendChild(gridFragment);
-    
+    // Build grid with header
+    targetEl.innerHTML = headerRow + `<div class="ac-days">${dayCols.join('')}</div>`;
+
     if (isPastView && items.length === 0) {
       targetEl.innerHTML = '<div style="padding:16px;color:var(--muted)">No completed rides in the last 30 days.</div>';
       return;
     }
 
-    // Place bookings inside boxes - optimized with document fragments
-    const dayColsEls = Array.from(targetEl.querySelectorAll('.day-col'));
+    // Place bookings inside boxes
+    const dayColsEls = Array.from(targetEl.querySelectorAll('.ac-day'));
     const bookingsByDay = new Map();
-    
+
     for (const bk of filtered){
       const dayIdx = dayIndex(days, bk.date);
       if (dayIdx === -1) continue;
@@ -1983,58 +2710,54 @@
       }
       bookingsByDay.get(dayIdx).push(bk);
     }
-    
+
     let placed = 0;
     for (const [dayIdx, dayBookings] of bookingsByDay.entries()){
       const col = dayColsEls[dayIdx];
       if (!col) continue;
-      
+
       dayBookings.sort((a, b) => a.time.localeCompare(b.time));
-      
-      // Use document fragment for better performance
+
       const fragment = document.createDocumentFragment();
       dayBookings.forEach((bk) => {
       const el = document.createElement('div');
-      
-      // Determine color class based on driver assignment and confirmation
-      // Red: no driver AND not confirmed
-      // Orange: has driver OR confirmed (but not both)
-      // Green: confirmed AND has driver
+
+      // Determine color class based on status
+      // Red: no driver (unassigned)
+      // Orange: has driver but no reservation (needs confirmation)
+      // Green: has driver and reservation (ready)
       let statusClass = '';
       if (bk.status === 'cancelled') {
-        statusClass = 'cancelled';
+        statusClass = 'cxl';
       } else if (bk.status === 'completed') {
-        statusClass = 'completed';
+        statusClass = 'done';
       } else {
-        // For active bookings, check driver and confirmation
         const hasDriver = !!bk.driverId;
         const isConfirmed = !!bk.reservationNumber;
-        
-        if (!hasDriver && !isConfirmed) {
-          statusClass = 'status-red'; // Red: no driver, not confirmed
-        } else if (hasDriver && isConfirmed) {
-          statusClass = 'status-green'; // Green: has driver and confirmed
+
+        if (!hasDriver) {
+          statusClass = 'red'; // Unassigned - needs driver
+        } else if (!isConfirmed) {
+          statusClass = 'orange'; // Has driver but needs confirmation
         } else {
-          statusClass = 'status-orange'; // Orange: has driver OR confirmed (but not both)
+          statusClass = 'green'; // Ready - has driver and confirmation
         }
       }
-      
-      el.className = `booking ${bk.status} ${statusClass}`;
-        el.title = `${bk.time} ${bk.pickup} → ${bk.dropoff}${bk.driverName ? ` - ${bk.driverName}` : ''}${bk.reservationNumber ? ` [${bk.reservationNumber}]` : ''}`;
-        el.textContent = `${bk.time} ${escapeHtml(bk.pickup)}${bk.dropoff ? ` → ${escapeHtml(bk.dropoff)}` : ''}`;
-        // Use event delegation instead of individual listeners
-        el.setAttribute('data-booking-id', bk.id);
-        fragment.appendChild(el);
+      el.className = `ac-bk ${statusClass}`;
+      el.title = `${bk.time} ${bk.pickup} → ${bk.dropoff}${bk.driverName ? ` - ${bk.driverName}` : ''}`;
+      el.innerHTML = `<b>${bk.time}</b> ${escapeHtml(bk.pickup)}${bk.dropoff ? ` → ${escapeHtml(bk.dropoff)}` : ''}`;
+      el.setAttribute('data-booking-id', bk.id);
+      fragment.appendChild(el);
       placed++;
       });
       col.appendChild(fragment);
     }
-    
-    // Use event delegation for booking clicks (single listener instead of many)
+
+    // Use event delegation for booking clicks
     if (!targetEl.hasAttribute('data-delegated')) {
       targetEl.setAttribute('data-delegated', 'true');
       targetEl.addEventListener('click', (e) => {
-        const bookingEl = e.target.closest('.booking');
+        const bookingEl = e.target.closest('.ac-bk');
         if (bookingEl && bookingEl.hasAttribute('data-booking-id')) {
           const bookingId = parseInt(bookingEl.getAttribute('data-booking-id'), 10);
           const booking = filtered.find(b => b.id === bookingId);
@@ -2043,10 +2766,49 @@
       });
     }
 
+    // Calculate and display summary stats
+    const totalBookings = filtered.length;
+    const totalRevenue = filtered.reduce((sum, b) => sum + (parseFloat(b.price) || 0), 0);
+    const unassignedCount = filtered.filter(b => !b.driverId).length;
+    const unconfirmedCount = filtered.filter(b => !b.reservationNumber).length;
+    const confirmedCount = filtered.filter(b => b.reservationNumber).length;
+    const withDriverCount = filtered.filter(b => b.driverId).length;
+
+    // Update summary container
+    const summaryEl = document.getElementById('calendarSummary');
+    const t = translations[currentLang];
+    if (summaryEl && t) {
+      summaryEl.innerHTML = `
+        <div class="summary-item">
+          <span class="summary-label">${t.calendar.summary.total}</span>
+          <span class="summary-value">${totalBookings}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">${t.calendar.summary.revenue}</span>
+          <span class="summary-value revenue">€${totalRevenue.toFixed(2)}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">${t.calendar.summary.confirmed}</span>
+          <span class="summary-value confirmed">${confirmedCount}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">${t.calendar.summary.assigned}</span>
+          <span class="summary-value assigned">${withDriverCount}</span>
+        </div>
+        <div class="summary-item ${unassignedCount > 0 ? 'needs-driver' : ''}">
+          <span class="summary-label">${t.calendar.summary.unassigned}</span>
+          <span class="summary-value">${unassignedCount}</span>
+        </div>
+        <div class="summary-item ${unconfirmedCount > 0 ? 'needs-confirmation' : ''}">
+          <span class="summary-label">${t.calendar.summary.unconfirmed}</span>
+          <span class="summary-value">${unconfirmedCount}</span>
+        </div>`;
+    }
+
     if (placed === 0) {
-      const message = isPastView 
-        ? "No completed rides in the selected date range."
-        : "No bookings match the current filters.";
+      const message = isPastView
+        ? t?.pastRides?.noRides || "No completed rides in the selected date range."
+        : t?.messages?.noData || "No bookings match the current filters.";
       targetEl.innerHTML += `<div style="grid-column:1 / -1; padding:16px; color:var(--muted)">${message}</div>`;
     }
   }
@@ -2485,7 +3247,7 @@
     });
   }
 
-  function openModal(bk){
+  function openModal(bk, defaultAction){
     selectedBooking = bk;
     
     // Format date more compactly
@@ -2683,6 +3445,17 @@
     }
 
     modal.showModal();
+    
+    // Handle default action
+    if (defaultAction === 'driver') {
+      // Focus on driver select dropdown
+      setTimeout(() => driverSelect.focus(), 100);
+    } else if (defaultAction === 'confirm') {
+      // Auto-click confirm button if available
+      if (confirmBtn && !confirmBtn.disabled) {
+        setTimeout(() => confirmBtn.click(), 100);
+      }
+    }
     
     // Add close button handlers
     const closeBtn = modal.querySelector('.modal-close');

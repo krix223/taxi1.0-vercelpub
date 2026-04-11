@@ -88,7 +88,8 @@
       display:flex;
       gap:12px;
       align-items:center;
-      flex-wrap:wrap;
+      flex-wrap:nowrap;
+      justify-content:space-between;
       margin-bottom:20px;
       padding:12px;
       /* Changed to solid background - backdrop-filter causes severe scroll lag */
@@ -100,6 +101,19 @@
       /* Force GPU layer to prevent repaints */
       transform: translateZ(0);
       will-change: transform;
+    }
+    .admin-toolbar .toolbar-left{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .admin-toolbar .toolbar-right{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      margin-left:auto;
+      flex-shrink:0;
     }
     .admin-toolbar input,.admin-toolbar select{
       padding:10px 14px;
@@ -147,119 +161,241 @@
       align-items:end;
     }
 
-    /* Calendar - Date Boxes */
-    .calendar{
-      display:grid;
-      grid-template-columns:repeat(7,1fr);
-      border:1px solid var(--border);
+    /* Calendar - Clean Design */
+    .ac-container{
       background:var(--card);
-      font-family:Roboto,Arial,sans-serif;
-      border-radius:var(--radius-md);
+      border-radius:12px;
+      border:1px solid var(--border);
       overflow:hidden;
     }
-    .cal-header{
-      display:contents;
+    .ac-nav{
+      padding:0;
     }
-    .cal-header div{
-      padding:8px 0;
+    .ac-nav-top{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:12px 16px;
+      background:var(--bg);
       border-bottom:1px solid var(--border);
-      border-right:1px solid var(--border);
-      text-align:center;
-      font-size:11px;
-      font-weight:500;
-      color:var(--text-secondary);
     }
-    .cal-header div:last-child{
-      border-right:none;
+    .ac-nav-left{
+      display:flex;
+      align-items:center;
+      gap:12px;
     }
-    .cal-grid{
-      display:contents;
-    }
-    .day-col{
-      position:relative;
-      border-right:1px solid var(--border);
-      border-bottom:1px solid var(--border);
-      background:var(--card);
-      min-height:100px;
-      padding:8px 4px;
-    }
-    .day-col:last-child{
-      border-right:none;
-    }
-    .day-col .date-number{
-      display:inline-block;
-      padding:4px 8px;
-      font-size:13px;
-      font-weight:500;
+    .ac-title{
+      font-size:20px;
+      font-weight:700;
       color:var(--text);
-      margin-bottom:4px;
+      display:flex;
+      align-items:baseline;
+      gap:8px;
     }
-    .day-col .date-number.today{
-      background:var(--gradient-primary);
-      color:#042f2e;
-      border-radius:4px;
-      padding:4px 8px;
-      display:inline-block;
-      margin:0 0 4px 0;
-      font-weight:600;
+    .ac-title .ac-month{
+      color:var(--accent);
     }
-    .booking{
-      display:block;
-      width:100%;
-      padding:4px 6px;
-      margin:2px 0;
+    .ac-title .ac-year{
+      color:var(--text-secondary);
+      font-size:16px;
+    }
+    .ac-nav-btns{
+      display:flex;
+      gap:4px;
+    }
+    .ac-btn{
+      background:var(--card);
+      border:1px solid var(--border);
+      color:var(--text);
+      padding:6px 12px;
+      border-radius:6px;
+      cursor:pointer;
+      font-size:13px;
+      transition:all 0.15s;
+    }
+    .ac-btn:hover{
       background:var(--accent);
       color:#042f2e;
-      border-radius:3px;
-      font-size:12px;
-      line-height:1.4;
-      cursor:pointer;
-      overflow:hidden;
-      white-space:nowrap;
-      text-overflow:ellipsis;
-      box-sizing:border-box;
-      font-weight:500;
+      border-color:var(--accent);
     }
-    .booking:hover{
-      background:var(--accent-hover);
-      box-shadow:0 2px 8px rgba(16,185,129,0.3);
-      z-index:10;
-    }
-    .booking.completed{
-      background:#fff;
+    .ac-btn.today{
+      background:var(--accent);
       color:#042f2e;
+      border-color:var(--accent);
+      font-weight:600;
+    }
+    .ac-filters{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+      padding:10px 16px;
+      border-bottom:1px solid var(--border);
+      justify-content:space-between;
+    }
+    .ac-filters .filters-left{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+    .ac-filters .filters-right{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      margin-left:auto;
+    }
+    .ac-filters select{
+      padding:5px 8px;
+      border-radius:4px;
       border:1px solid var(--border);
+      background:var(--bg);
+      color:var(--text);
+      font-size:12px;
     }
-    .booking.cancelled{
-      background:var(--muted);
+    .ac-filters button{
+      padding:5px 10px;
+      border-radius:4px;
+      border:1px solid var(--border);
+      background:var(--card);
+      color:var(--text);
+      cursor:pointer;
+      font-size:12px;
+    }
+    .ac-filters button:hover{
+      background:var(--accent);
+      color:#042f2e;
+      border-color:var(--accent);
+    }
+    .ac-filters button.btn-ghost{
+      background:transparent;
+      border:1px solid var(--border-light);
+    }
+    .ac-filters button.btn-ghost:hover{
+      background:var(--card);
+      border-color:var(--accent);
+    }
+    .ac-filters button.btn-primary{
+      background:var(--gradient-primary);
+      border:1px solid transparent;
+      color:#042f2e;
+      font-weight:600;
+    }
+    .ac-filters button.btn-primary:hover{
+      box-shadow:0 2px 8px rgba(20,184,166,.3);
+    }
+    .ac-grid{
+      display:block;
+    }
+    .ac-hdr{
+      display:grid;
+      grid-template-columns:repeat(7, 1fr);
+      background:var(--bg);
+      border-bottom:1px solid var(--border);
+    }
+    .ac-hdr div{
+      padding:8px 4px;
+      text-align:center;
+      font-size:10px;
+      font-weight:600;
       color:var(--text-secondary);
-      opacity:0.6;
+      text-transform:uppercase;
+    }
+    .ac-days{
+      display:grid;
+      grid-template-columns:repeat(7, 1fr);
+    }
+    .ac-day{
+      height:100px;
+      border-right:1px solid var(--border);
+      border-bottom:1px solid var(--border);
+      background:var(--card);
+      padding:4px;
+      overflow-y:auto;
+      overflow-x:hidden;
+    }
+    .ac-day:nth-child(7n){
+      border-right:none;
+    }
+    .ac-day.today{
+      background:rgba(16,185,129,0.06);
+    }
+    .ac-day.today .ac-dnum{
+      background:var(--accent);
+      color:#042f2e;
+      display:inline-block;
+      width:22px;
+      height:22px;
+      line-height:22px;
+      text-align:center;
+      border-radius:50%;
+      font-weight:700;
+    }
+    .ac-day.wkend{
+      background:rgba(0,0,0,0.02);
+    }
+    .ac-day::-webkit-scrollbar{
+      width:3px;
+    }
+    .ac-day::-webkit-scrollbar-thumb{
+      background:var(--border);
+      border-radius:2px;
+    }
+    .ac-dhead{
+      text-align:right;
+      padding:2px 0 4px;
+    }
+    .ac-dnum{
+      font-size:12px;
+      font-weight:600;
+      color:var(--text);
+    }
+    .ac-bk{
+      display:block;
+      padding:2px 4px 2px 6px;
+      margin:1px 0;
+      border-radius:3px;
+      font-size:10px;
+      line-height:1.3;
+      cursor:pointer;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      border-left:2px solid;
+    }
+    .ac-bk:hover{
+      opacity:0.8;
+    }
+    .ac-bk b{
+      font-weight:600;
+    }
+    .ac-bk.red{
+      background:#fee2e2;
+      color:#991b1b;
+      border-left-color:#dc2626;
+    }
+    .ac-bk.orange{
+      background:#ffedd5;
+      color:#9a3412;
+      border-left-color:#ea580c;
+    }
+    .ac-bk.green{
+      background:#dcfce7;
+      color:#166534;
+      border-left-color:#16a34a;
+    }
+    .ac-bk.done{
+      background:#dcfce7;
+      color:#166534;
+      border-left-color:#16a34a;
+      opacity:0.7;
+    }
+    .ac-bk.cxl{
+      background:#f3f4f6;
+      color:#6b7280;
+      border-left-color:#9ca3af;
       text-decoration:line-through;
-    }
-    /* Status color coding for active bookings */
-    .booking.status-red{
-      background:#dc2626;
-      color:#fff;
-    }
-    .booking.status-red:hover{
-      background:#b91c1c;
-      box-shadow:0 2px 8px rgba(220,38,38,0.3);
-    }
-    .booking.status-orange{
-      background:#ea580c;
-      color:#fff;
-    }
-    .booking.status-orange:hover{
-      background:#c2410c;
-      box-shadow:0 2px 8px rgba(234,88,12,0.3);
-    }
-    .booking.status-green{
-      background:#16a34a;
-      color:#fff;
-    }
-    .booking.status-green:hover{
-      background:#15803d;
-      box-shadow:0 2px 8px rgba(22,163,74,0.3);
+      opacity:0.5;
     }
     /* Driver Rides View */
     #driverRidesView{
@@ -346,44 +482,103 @@
     }
     .legend{
       display:flex;
-      gap:20px;
+      gap:12px;
       align-items:center;
-      color:var(--muted);
-      font-size:13px;
-      margin:16px 0;
-      padding:12px;
-      background:var(--card);
-      border-radius:10px;
-      border:1px solid var(--border);
+      flex-wrap:wrap;
+      padding:10px 16px;
+      background:var(--bg);
+      border-top:1px solid var(--border);
+      font-size:11px;
+    }
+    .legend-item{
+      display:flex;
+      align-items:center;
+      gap:4px;
+      color:var(--text-secondary);
     }
     .legend .sw{
-      display:inline-block;
       width:14px;
       height:14px;
-      border-radius:4px;
-      margin-right:8px;
-      background:var(--card-elevated);
-      border:2px solid var(--accent);
+      border-radius:3px;
+      border-left:2px solid;
     }
-    .legend .sw.completed{
-      background:#fff;
-      border:1px solid var(--border);
-    }
-    .legend .sw.cancelled{
-      background:transparent;
-      border:2px dashed var(--muted);
-    }
-    .legend .sw.status-red{
-      background:#dc2626;
+    .legend .sw.red{
+      background:#fee2e2;
       border-color:#dc2626;
     }
-    .legend .sw.status-orange{
-      background:#ea580c;
+    .legend .sw.orange{
+      background:#ffedd5;
       border-color:#ea580c;
     }
-    .legend .sw.status-green{
-      background:#16a34a;
+    .legend .sw.green{
+      background:#dcfce7;
       border-color:#16a34a;
+    }
+    .legend .sw.done{
+      background:#dcfce7;
+      border-color:#16a34a;
+      opacity:0.7;
+    }
+    .legend .sw.cxl{
+      background:#f3f4f6;
+      border-color:#9ca3af;
+      opacity:0.5;
+    }
+    .calendar-summary{
+      display:flex;
+      gap:12px;
+      padding:10px 16px;
+      background:var(--bg);
+      border-bottom:1px solid var(--border);
+      flex-wrap:wrap;
+    }
+    .summary-item{
+      display:flex;
+      align-items:center;
+      gap:6px;
+      padding:4px 10px;
+      border-radius:6px;
+      background:var(--card);
+      font-size:12px;
+    }
+    .summary-item.needs-driver{
+      background:rgba(251, 146, 60, 0.25);
+      border:1px solid rgba(251, 146, 60, 0.5);
+    }
+    .summary-item.needs-driver .summary-label{
+      color:#fed7aa;
+    }
+    .summary-item.needs-driver .summary-value{
+      color:#fb923c;
+      font-weight:bold;
+    }
+    .summary-item.needs-confirmation{
+      background:rgba(239, 68, 68, 0.25);
+      border:1px solid rgba(239, 68, 68, 0.5);
+    }
+    .summary-item.needs-confirmation .summary-label{
+      color:#fecaca;
+    }
+    .summary-item.needs-confirmation .summary-value{
+      color:#ef4444;
+      font-weight:bold;
+    }
+    .summary-label{
+      color:var(--text-secondary);
+      font-size:11px;
+    }
+    .summary-value{
+      font-weight:700;
+      color:var(--text);
+    }
+    .summary-value.revenue{
+      color:var(--accent);
+    }
+    .summary-value.confirmed{
+      color:#16a34a;
+    }
+    .summary-value.assigned{
+      color:#ea580c;
     }
 
     /* Enhanced Toasts */
@@ -912,27 +1107,27 @@
   <!-- Login Screen (shown when not authenticated) -->
   <div id="loginScreen" class="login-screen" style="display: none;">
     <div class="login-card">
-      <h1>Admin Login</h1>
-      <p>Enter your credentials to access the admin panel.</p>
+      <h1 id="loginTitle" data-i18n="login.title">Admin Login</h1>
+      <p id="loginSubtitle" data-i18n="login.subtitle">Enter your credentials to access the admin panel.</p>
       <form id="loginForm">
         <div class="field">
-          <label for="loginUsername">Username</label>
-          <input type="text" id="loginUsername" placeholder="Enter username" required autofocus autocomplete="username" value="" />
+          <label for="loginUsername" id="loginUsernameLabel" data-i18n="login.username">Username</label>
+          <input type="text" id="loginUsername" data-i18n-placeholder="login.usernamePlaceholder" placeholder="Enter username" required autofocus autocomplete="username" value="" />
         </div>
         <div class="field">
-          <label for="loginPassword">Password</label>
-          <input type="password" id="loginPassword" placeholder="Enter password" required autocomplete="current-password" />
+          <label for="loginPassword" id="loginPasswordLabel" data-i18n="login.password">Password</label>
+          <input type="password" id="loginPassword" data-i18n-placeholder="login.passwordPlaceholder" placeholder="Enter password" required autocomplete="current-password" />
         </div>
         <!-- 2FA Code Input (shown after initial login) -->
         <div id="twoFactorSection" class="field" style="display: none;">
-          <label for="twoFactorCode">Verification Code</label>
-          <input type="text" id="twoFactorCode" placeholder="Enter 6-digit code from Telegram" maxlength="6" pattern="[0-9]{6}" />
-          <p class="field-hint">Check your Telegram for the verification code. Code expires in 5 minutes.</p>
+          <label for="twoFactorCode" id="twoFactorCodeLabel" data-i18n="superAdmin.clearDb.verificationCode">Verification Code</label>
+          <input type="text" id="twoFactorCode" data-i18n-placeholder="superAdmin.clearDb.codePlaceholder" placeholder="Enter 6-digit code from Telegram" maxlength="6" pattern="[0-9]{6}" />
+          <p class="field-hint" id="twoFactorHint" data-i18n="superAdmin.clearDb.codeHint">Check your Telegram for the verification code. Code expires in 5 minutes.</p>
         </div>
         <div id="loginError" class="error-message" style="display: none;"></div>
         <div id="loginSuccess" class="success-message" style="display: none;"></div>
         <div class="actions" style="margin-top: 20px;">
-          <button type="submit" class="btn-primary" id="loginSubmitBtn">Login</button>
+          <button type="submit" class="btn-primary" id="loginSubmitBtn" data-i18n="login.submit">Login</button>
         </div>
       </form>
     </div>
@@ -942,13 +1137,13 @@
   <div id="adminPanel" class="admin-wrap" style="display: none;">
     <div class="admin-header">
       <div>
-        <h1>Admin Panel</h1>
-        <p style="margin:4px 0 0;color:var(--muted);font-size:14px">Manage bookings, drivers, hotels, and settings</p>
+        <h1 data-i18n="admin.title">Admin Panel</h1>
+        <p style="margin:4px 0 0;color:var(--muted);font-size:14px" data-i18n="admin.subtitle">Manage bookings, drivers, hotels, and settings</p>
       </div>
       <div class="lang-select">
         <select id="langSelect">
-          <option value="en">EN</option>
           <option value="sq">SQ</option>
+          <option value="en">EN</option>
         </select>
       </div>
     </div>
@@ -985,7 +1180,8 @@
 
     <!-- Tabs navigation -->
     <div class="tabs" role="tablist" aria-label="Admin sections">
-      <button id="tabDriverRides" role="tab" aria-controls="panelDriverRides" aria-selected="true" class="tab active">📊 Driver Rides</button>
+      <button id="tabCalendar" role="tab" aria-controls="panelCalendar" aria-selected="true" class="tab active">📅 Calendar</button>
+      <button id="tabDriverRides" role="tab" aria-controls="panelDriverRides" aria-selected="false" class="tab">📊 Driver Rides</button>
       <button id="tabPastRides" role="tab" aria-controls="panelPastRides" aria-selected="false" class="tab">📋 Past Rides</button>
       <button id="tabHotels" role="tab" aria-controls="panelHotels" aria-selected="false" class="tab">🏨 Hotels</button>
       <button id="tabSettings" role="tab" aria-controls="panelSettings" aria-selected="false" class="tab">⚙️ Settings</button>
@@ -993,21 +1189,80 @@
       <button id="tabSuperAdmin" role="tab" aria-controls="panelSuperAdmin" aria-selected="false" class="tab">🔐 SUPERADMIN</button>
     </div>
 
+    <!-- Calendar Panel -->
+    <section id="panelCalendar" class="tab-panel" role="tabpanel" aria-labelledby="tabCalendar">
+      <div class="ac-container">
+        <div class="ac-nav">
+          <div class="ac-nav-top">
+            <div class="ac-nav-left">
+              <div class="ac-title">
+                <span class="ac-month" id="calendarMonthName">Loading...</span>
+                <span class="ac-year" id="calendarYearName"></span>
+              </div>
+              <div class="ac-nav-btns">
+                <button class="ac-btn" id="prevMonthBtn" data-i18n-title="calendar.previousMonth" title="Previous month">◀</button>
+                <button class="ac-btn today" id="todayBtn" data-i18n="calendar.today" data-i18n-title="calendar.today" title="Go to today">Today</button>
+                <button class="ac-btn" id="nextMonthBtn" data-i18n-title="calendar.nextMonth" title="Next month">▶</button>
+              </div>
+            </div>
+            <a class="btn btn-ghost" href="/" data-i18n="calendar.publicSite">← Public site</a>
+          </div>
+          <div class="ac-filters">
+            <div class="filters-left">
+              <select id="statusFilter">
+                <option value="all" data-i18n="calendar.allStatuses">All statuses</option>
+                <option value="booked" data-i18n="calendar.booked">Booked</option>
+                <option value="confirmed" data-i18n="calendar.confirmed">Confirmed</option>
+                <option value="completed" data-i18n="calendar.completed">Completed</option>
+                <option value="cancelled" data-i18n="calendar.cancelled">Cancelled</option>
+              </select>
+              <select id="driverFilter">
+                <option value="all" data-i18n="calendar.allDrivers">All drivers</option>
+                <option value="unassigned" data-i18n="calendar.unassigned">Unassigned</option>
+              </select>
+              <label class="checkbox-label"><input type="checkbox" id="unassignedOnly"> <span data-i18n="calendar.unassignedOnly">Unassigned only</span></label>
+            </div>
+            <div class="filters-right">
+              <button id="refreshBtn" class="btn-primary" data-i18n="calendar.refresh">Refresh</button>
+              <button id="exportBtn" class="btn btn-ghost" data-i18n="calendar.exportCSV">Export CSV</button>
+            </div>
+          </div>
+          <input type="hidden" id="fromDate">
+          <input type="hidden" id="toDate">
+          <input type="hidden" id="quickRange" value="">
+        </div>
+        <div id="calendarSummary"></div>
+        <div id="calendar" class="ac-grid"></div>
+        <div id="calendarLegend" class="legend">
+          <div class="legend-item" data-i18n="calendar.legend.needsDriver"><span class="sw red"></span> Needs Driver</div>
+          <div class="legend-item" data-i18n="calendar.legend.needsConfirm"><span class="sw orange"></span> Needs Confirm</div>
+          <div class="legend-item" data-i18n="calendar.legend.ready"><span class="sw green"></span> Ready</div>
+          <div class="legend-item" data-i18n="calendar.legend.done"><span class="sw done"></span> Done</div>
+          <div class="legend-item" data-i18n="calendar.legend.cancelled"><span class="sw cxl"></span> Cancelled</div>
+          <span style="margin-left:auto;color:var(--text-muted);font-size:11px;" data-i18n="calendar.clickForDetails">Click booking for details</span>
+        </div>
+      </div>
+    </section>
+
     <!-- Past Rides Panel -->
     <section id="panelPastRides" class="tab-panel" role="tabpanel" aria-labelledby="tabPastRides" hidden>
-      <h2>Completed Rides (Last 30 Days)</h2>
+      <h2 data-i18n="pastRides.title">Completed Rides (Last 30 Days)</h2>
       <div class="admin-toolbar">
-        <button id="refreshPastBtn">Refresh</button>
-        <button id="exportPastBtn" class="btn btn-ghost">Export CSV</button>
+        <div class="toolbar-left">
+          <button id="refreshPastBtn" data-i18n="pastRides.refresh">Refresh</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="exportPastBtn" class="btn btn-ghost" data-i18n="pastRides.exportCSV">Export CSV</button>
+        </div>
       </div>
       <div class="past-rides">
         <div class="past-rides-stats">
           <div class="stat-card">
-            <div class="label">Total Rides</div>
+            <div class="label" data-i18n="pastRides.totalRides">Total Rides</div>
             <div id="totalRides" class="value">0</div>
           </div>
           <div class="stat-card">
-            <div class="label">Revenue (EUR)</div>
+            <div class="label" data-i18n="pastRides.revenue">Revenue (EUR)</div>
             <div id="totalRevenue" class="value">0</div>
           </div>
         </div>
@@ -1015,44 +1270,47 @@
       </div>
     </section>
 
-    <!-- Driver Rides Panel (Main Tab) -->
-    <section id="panelDriverRides" class="tab-panel" role="tabpanel" aria-labelledby="tabDriverRides">
-      <h2>Rides by Driver</h2>
+    <!-- Driver Rides Panel -->
+    <section id="panelDriverRides" class="tab-panel" role="tabpanel" aria-labelledby="tabDriverRides" hidden>
+      <h2 data-i18n="driverRides.title">Rides by Driver</h2>
       <div class="admin-toolbar">
-        <label>Date from <input type="date" id="driverRidesFromDate"></label>
-        <label>to <input type="date" id="driverRidesToDate"></label>
-        <select id="driverRidesDriverSelect">
-          <option value="">All Drivers</option>
-        </select>
-        <select id="driverRidesStatusFilter">
-          <option value="all">All Status</option>
-          <option value="booked">Booked</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-        <button id="driverRidesRefreshBtn">Refresh</button>
-        <button id="driverRidesExportBtn" class="btn btn-ghost">Export CSV</button>
-        <button id="driverRidesPrintBtn" class="btn btn-ghost">Print</button>
-        <span style="flex:1"></span>
-        <a class="btn btn-ghost" href="/">← Public site</a>
+        <div class="toolbar-left">
+          <label data-i18n="driverRides.dateFrom">Date from <input type="date" id="driverRidesFromDate"></label>
+          <label data-i18n="driverRides.dateTo">to <input type="date" id="driverRidesToDate"></label>
+          <select id="driverRidesDriverSelect">
+            <option value="" data-i18n="driverRides.allDrivers">All Drivers</option>
+          </select>
+          <select id="driverRidesStatusFilter">
+            <option value="all" data-i18n="driverRides.allStatus">All Status</option>
+            <option value="booked" data-i18n="driverRides.booked">Booked</option>
+            <option value="completed" data-i18n="driverRides.completed">Completed</option>
+            <option value="cancelled" data-i18n="driverRides.cancelled">Cancelled</option>
+          </select>
+          <button id="driverRidesRefreshBtn" data-i18n="driverRides.refresh">Refresh</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="driverRidesExportBtn" class="btn btn-ghost" data-i18n="driverRides.exportCSV">Export CSV</button>
+          <button id="driverRidesPrintBtn" class="btn btn-ghost" data-i18n="driverRides.print">Print</button>
+          <a class="btn btn-ghost" href="/" data-i18n="driverRides.publicSite">← Public site</a>
+        </div>
       </div>
       
       <!-- Stats Summary -->
       <div class="driver-rides-stats">
         <div class="stat-card">
-          <div class="label">Total Rides</div>
+          <div class="label" data-i18n="driverRides.totalRides">Total Rides</div>
           <div id="driverRidesTotalCount" class="value">0</div>
         </div>
         <div class="stat-card">
-          <div class="label">Completed</div>
+          <div class="label" data-i18n="driverRides.completed">Completed</div>
           <div id="driverRidesCompletedCount" class="value" style="color: var(--success);">0</div>
         </div>
         <div class="stat-card">
-          <div class="label">Pending</div>
+          <div class="label" data-i18n="driverRides.pending">Pending</div>
           <div id="driverRidesPendingCount" class="value" style="color: var(--warning);">0</div>
         </div>
         <div class="stat-card">
-          <div class="label">Revenue (EUR)</div>
+          <div class="label" data-i18n="driverRides.revenue">Revenue (EUR)</div>
           <div id="driverRidesRevenue" class="value">€0</div>
         </div>
       </div>

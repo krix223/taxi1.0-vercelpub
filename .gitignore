@@ -18,6 +18,10 @@ server/data/*.db-journal
 server/data/*.db-wal
 server/data/*.db-shm
 
+# Backups
+backups/
+*.db.backup
+
 # Logs
 logs/
 *.log

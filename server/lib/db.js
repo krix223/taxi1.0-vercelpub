@@ -158,6 +158,67 @@ function migrate() {
       value TEXT NOT NULL
     );
   `);
+
+  // Sessions table for persistent session storage
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      exp INTEGER NOT NULL,
+      createdAt INTEGER NOT NULL,
+      ip TEXT,
+      userAgent TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(exp);
+    CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
+  `);
+
+  // Rate limits table for persistent rate limiting
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      requests TEXT NOT NULL,
+      lastRequest INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_limits_key ON rate_limits(key);
+  `);
+
+  // Failed login attempts table for tracking brute force attempts
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS failed_login_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ip TEXT NOT NULL,
+      username TEXT,
+      timestamp INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_failed_logins_ip ON failed_login_attempts(ip);
+    CREATE INDEX IF NOT EXISTS idx_failed_logins_timestamp ON failed_login_attempts(timestamp);
+  `);
+
+  // Locked IPs table for IP lockout tracking
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS locked_ips (
+      ip TEXT PRIMARY KEY,
+      lockedUntil INTEGER NOT NULL,
+      attemptCount INTEGER NOT NULL,
+      lockedAt INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_locked_ips_exp ON locked_ips(lockedUntil);
+  `);
+
+  // 2FA sessions table for verification codes
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS two_fa_sessions (
+      sessionId TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      expiresAt INTEGER NOT NULL,
+      messageId TEXT,
+      username TEXT,
+      ip TEXT,
+      action TEXT,
+      createdAt INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_2fa_sessions_exp ON two_fa_sessions(expiresAt);
+  `);
 }
 
 export function insertBooking(row) {
@@ -521,4 +582,157 @@ export function clearAllData() {
     console.error('[Clear DB Error]', e);
     return false;
   }
+}
+
+// =====================
+// Session Management (Database-backed)
+// =====================
+
+export function createSession(token, exp, ip, userAgent) {
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO sessions (token, exp, createdAt, ip, userAgent)
+    VALUES (@token, @exp, @now, @ip, @userAgent)
+  `).run({ token, exp, now, ip: ip || null, userAgent: userAgent || null });
+}
+
+export function getSession(token) {
+  return db.prepare(`SELECT * FROM sessions WHERE token = ?`).get(token);
+}
+
+export function deleteSession(token) {
+  db.prepare(`DELETE FROM sessions WHERE token = ?`).run(token);
+}
+
+export function isValidSession(token) {
+  const now = Date.now();
+  const session = db.prepare(`SELECT * FROM sessions WHERE token = ? AND exp > ?`).get(token, now);
+  return !!session;
+}
+
+export function cleanExpiredSessions() {
+  const now = Date.now();
+  db.prepare(`DELETE FROM sessions WHERE exp < ?`).run(now);
+}
+
+// =====================
+// Rate Limiting (Database-backed)
+// =====================
+
+export function getRateLimit(key) {
+  const row = db.prepare(`SELECT * FROM rate_limits WHERE key = ?`).get(key);
+  if (!row) return null;
+  return {
+    requests: JSON.parse(row.requests),
+    lastRequest: row.lastRequest
+  };
+}
+
+export function setRateLimit(key, requests) {
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO rate_limits (key, requests, lastRequest)
+    VALUES (@key, @requests, @now)
+    ON CONFLICT(key) DO UPDATE SET requests = excluded.requests, lastRequest = excluded.lastRequest
+  `).run({ key, requests: JSON.stringify(requests), now });
+}
+
+export function cleanRateLimits(windowMs) {
+  const cutoff = Date.now() - windowMs;
+  // Clean old entries from JSON arrays
+  const rows = db.prepare(`SELECT key, requests FROM rate_limits`).all();
+  for (const row of rows) {
+    try {
+      const requests = JSON.parse(row.requests);
+      const filtered = requests.filter(t => t > cutoff);
+      if (filtered.length === 0) {
+        db.prepare(`DELETE FROM rate_limits WHERE key = ?`).run(row.key);
+      } else if (filtered.length !== requests.length) {
+        db.prepare(`UPDATE rate_limits SET requests = ? WHERE key = ?`).run(JSON.stringify(filtered), row.key);
+      }
+    } catch {}
+  }
+}
+
+// =====================
+// Failed Login Tracking (Database-backed)
+// =====================
+
+export function recordFailedLoginAttempt(ip, username) {
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO failed_login_attempts (ip, username, timestamp)
+    VALUES (@ip, @username, @now)
+  `).run({ ip, username: username || null, now });
+}
+
+export function getFailedLoginAttempts(ip, retentionMs) {
+  const cutoff = Date.now() - retentionMs;
+  // Clean old attempts first
+  db.prepare(`DELETE FROM failed_login_attempts WHERE timestamp < ?`).run(cutoff);
+  // Return count
+  const row = db.prepare(`SELECT COUNT(*) as count FROM failed_login_attempts WHERE ip = ?`).get(ip);
+  return row?.count || 0;
+}
+
+export function clearFailedLoginAttempts(ip) {
+  db.prepare(`DELETE FROM failed_login_attempts WHERE ip = ?`).run(ip);
+}
+
+// =====================
+// IP Lockout (Database-backed)
+// =====================
+
+export function lockIP(ip, durationMs, attemptCount) {
+  const now = Date.now();
+  const lockedUntil = now + durationMs;
+  db.prepare(`
+    INSERT INTO locked_ips (ip, lockedUntil, attemptCount, lockedAt)
+    VALUES (@ip, @lockedUntil, @attemptCount, @now)
+    ON CONFLICT(ip) DO UPDATE SET lockedUntil = excluded.lockedUntil, attemptCount = excluded.attemptCount, lockedAt = excluded.lockedAt
+  `).run({ ip, lockedUntil, attemptCount, now });
+}
+
+export function isIPLocked(ip) {
+  const now = Date.now();
+  const row = db.prepare(`SELECT * FROM locked_ips WHERE ip = ? AND lockedUntil > ?`).get(ip, now);
+  return !!row;
+}
+
+export function getIPLockRemainingTime(ip) {
+  const now = Date.now();
+  const row = db.prepare(`SELECT lockedUntil FROM locked_ips WHERE ip = ?`).get(ip);
+  if (!row) return 0;
+  const remaining = row.lockedUntil - now;
+  return remaining > 0 ? Math.ceil(remaining / 60000) : 0; // Return minutes
+}
+
+export function cleanExpiredIPLocks() {
+  const now = Date.now();
+  db.prepare(`DELETE FROM locked_ips WHERE lockedUntil < ?`).run(now);
+}
+
+// =====================
+// 2FA Sessions (Database-backed)
+// =====================
+
+export function create2FASession(sessionId, code, expiresAt, messageId, username, ip, action) {
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO two_fa_sessions (sessionId, code, expiresAt, messageId, username, ip, action, createdAt)
+    VALUES (@sessionId, @code, @expiresAt, @messageId, @username, @ip, @action, @now)
+  `).run({ sessionId, code, expiresAt, messageId: messageId || null, username: username || null, ip: ip || null, action: action || null, now });
+}
+
+export function get2FASession(sessionId) {
+  return db.prepare(`SELECT * FROM two_fa_sessions WHERE sessionId = ?`).get(sessionId);
+}
+
+export function delete2FASession(sessionId) {
+  db.prepare(`DELETE FROM two_fa_sessions WHERE sessionId = ?`).run(sessionId);
+}
+
+export function cleanExpired2FASessions() {
+  const now = Date.now();
+  db.prepare(`DELETE FROM two_fa_sessions WHERE expiresAt < ?`).run(now);
 }

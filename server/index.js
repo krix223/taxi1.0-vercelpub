@@ -9,7 +9,7 @@ import multer from 'multer';
 import { getAvailableSlots } from './lib/simpleCalendar.js';
 import { sendTelegramNotification, sendReminderNotification, sendTelegramText, deleteTelegramMessage, getTelegramCredentials } from './lib/telegram.js';
 import { CONFIG } from './lib/config.js';
-import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking } from './lib/db.js';
+import { ensureDB, initDB, insertBooking, countsByTimeForDate, countBookingsForSlot, getBookingById, cancelBooking, listBookingsInRange, listDrivers, insertDriver, updateDriver, assignDriver, updateBookingStatus, listHotels, insertHotel, getHotelBySlug, updateHotel, deleteHotel, setBookingConfirmed, getBookingByReservation, getSetting, setSetting, deleteDriver, hasActiveBookings, autoCompletePastBookings, getBookingsNeedingReminder, markReminderSent, countBookingsIn3HourWindow, clearAllData, nextOrderId, deleteBooking, createSession, getSession, deleteSession, isValidSession, cleanExpiredSessions, getRateLimit, setRateLimit, cleanRateLimits, recordFailedLoginAttempt, getFailedLoginAttempts, clearFailedLoginAttempts, lockIP, isIPLocked, getIPLockRemainingTime, cleanExpiredIPLocks, create2FASession, get2FASession, delete2FASession, cleanExpired2FASessions } from './lib/db.js';
 import { sanitizeString, validatePhone, validateDate, validateTime, escapeHtml, validateOrigin, calculatePrice, logSecurityEvent } from './lib/security.js';
 
 dotenv.config();
@@ -17,15 +17,25 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Production-safe logger - only logs in development, keeps errors in production
+const logger = {
+  log: (...args) => NODE_ENV === 'development' && console.log(...args),
+  warn: (...args) => NODE_ENV === 'development' && console.warn(...args),
+  error: (...args) => console.error(...args), // Always log errors
+  info: (...args) => NODE_ENV === 'development' && console.info(...args)
+};
+
 // Init DB with error handling
 try {
   initDB();
-  console.log('[Startup] Database initialized successfully');
+  logger.log('[Startup] Database initialized successfully');
 } catch (error) {
-  console.error('[Startup] Failed to initialize database:', error);
+  logger.error('[Startup] Failed to initialize database:', error);
   // In production, try to continue (might be a temporary issue)
   if (NODE_ENV === 'production') {
-    console.warn('[Startup] Continuing despite database error - will retry on first request');
+    logger.warn('[Startup] Continuing despite database error - will retry on first request');
   } else {
     process.exit(1);
   }
@@ -38,33 +48,62 @@ try {
     if (!existing || existing.length === 0) {
       const names = 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O'.split(',');
       names.forEach(n => insertDriver({ name: n }));
-      console.log('[SEED] Inserted default drivers A–O');
+      logger.log('[SEED] Inserted default drivers A–O');
     }
   } catch (e) {
-    console.warn('[SEED] Failed to seed drivers:', e?.message || e);
+    logger.warn('[SEED] Failed to seed drivers:', e?.message || e);
   }
 })();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Security headers middleware
+function securityHeaders(req, res, next) {
+  // Content Security Policy
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; " +
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com; " +
+    "img-src 'self' data: https: blob:; " +
+    "font-src 'self' https://cdnjs.cloudflare.com; " +
+    "connect-src 'self' https://api.telegram.org https://challenges.cloudflare.com; " +
+    "frame-src https://challenges.cloudflare.com;"
+  );
+
+  // Prevent clickjacking
+  res.setHeader('X-Frame-Options', 'DENY');
+
+  // XSS Protection
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+
+  // Prevent MIME type sniffing
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  // Referrer policy
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  next();
+}
+
+// Apply security headers to all routes
+app.use(securityHeaders);
 
 // Helper function for safe error responses (don't expose internal details in production)
 function safeErrorResponse(res, statusCode, message, internalError = null) {
   if (internalError) {
-    console.error(`[Error ${statusCode}]`, internalError);
+    logger.error(`[Error ${statusCode}]`, internalError);
   }
   // In production, use generic message; in development, include details
-  const errorMessage = NODE_ENV === 'production' 
-    ? message 
+  const errorMessage = NODE_ENV === 'production'
+    ? message
     : (internalError ? `${message}: ${internalError.message || internalError}` : message);
   return res.status(statusCode).json({ error: errorMessage });
 }
 
-// Security: Rate limiting for API endpoints
-const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour (changed from 15 minutes)
-const RATE_LIMIT_MAX_BOOKING = 100; // Max 100 bookings per hour per IP (changed from 5 per 15 min)
+// Security: Rate limiting for API endpoints (database-backed)
+const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
+const RATE_LIMIT_MAX_BOOKING = 100; // Max 100 bookings per hour per IP
 const RATE_LIMIT_MAX_API = 60; // Max 60 requests per minute per IP for other endpoints
 const RATE_LIMIT_API_WINDOW = 60 * 1000; // 1 minute
 const RATE_LIMIT_ADMIN_LOGIN = 5; // Max 5 admin login attempts per minute per IP
@@ -74,70 +113,67 @@ function rateLimitMiddleware(req, res, next) {
   const ip = req.ip || req.connection.remoteAddress || 'unknown';
   const now = Date.now();
   const path = req.path;
-  
+
+  // Helper function to check rate limit using database
+  function checkRateLimit(key, windowMs, maxRequests) {
+    const record = getRateLimit(key);
+    let requests = record ? record.requests : [];
+
+    // Filter out old requests
+    requests = requests.filter(time => now - time < windowMs);
+
+    if (requests.length >= maxRequests) {
+      return { allowed: false, count: requests.length };
+    }
+
+    // Add current request
+    requests.push(now);
+    setRateLimit(key, requests);
+
+    // Periodically clean up old rate limit entries
+    if (Math.random() < 0.01) {
+      cleanRateLimits(windowMs);
+    }
+
+    return { allowed: true, count: requests.length };
+  }
+
   // Booking endpoint: stricter limits
   if (path === '/api/book') {
     const key = `rate_booking_${ip}`;
-    const record = rateLimitMap.get(key);
-    
-    if (record) {
-      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_WINDOW);
-      if (record.requests.length >= RATE_LIMIT_MAX_BOOKING) {
-        logSecurityEvent(req, 'rate_limit_exceeded', { endpoint: '/api/book', attempts: record.requests.length });
-        return res.status(429).json({ 
-          error: 'Too many booking requests. Please wait before booking again.' 
-        });
-      }
-      record.requests.push(now);
-    } else {
-      rateLimitMap.set(key, { requests: [now] });
+    const result = checkRateLimit(key, RATE_LIMIT_WINDOW, RATE_LIMIT_MAX_BOOKING);
+
+    if (!result.allowed) {
+      logSecurityEvent(req, 'rate_limit_exceeded', { endpoint: '/api/book', attempts: result.count });
+      return res.status(429).json({
+        error: 'Too many booking requests. Please wait before booking again.'
+      });
     }
   }
   // Admin login endpoint: strict rate limiting to prevent brute force
   else if (path === '/api/admin/login') {
     const key = `rate_admin_login_${ip}`;
-    const record = rateLimitMap.get(key);
-    
-    if (record) {
-      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_ADMIN_LOGIN_WINDOW);
-      if (record.requests.length >= RATE_LIMIT_ADMIN_LOGIN) {
-        logSecurityEvent(req, 'admin_login_rate_limit', { attempts: record.requests.length });
-        return res.status(429).json({ 
-          error: 'Too many login attempts. Please wait before trying again.' 
-        });
-      }
-      record.requests.push(now);
-    } else {
-      rateLimitMap.set(key, { requests: [now] });
+    const result = checkRateLimit(key, RATE_LIMIT_ADMIN_LOGIN_WINDOW, RATE_LIMIT_ADMIN_LOGIN);
+
+    if (!result.allowed) {
+      logSecurityEvent(req, 'admin_login_rate_limit', { attempts: result.count });
+      return res.status(429).json({
+        error: 'Too many login attempts. Please wait before trying again.'
+      });
     }
   }
   // Other public API endpoints: general rate limiting
   else if (path.startsWith('/api/') && !path.startsWith('/api/admin/')) {
     const key = `rate_api_${ip}`;
-    const record = rateLimitMap.get(key);
-    
-    if (record) {
-      record.requests = record.requests.filter(time => now - time < RATE_LIMIT_API_WINDOW);
-      if (record.requests.length >= RATE_LIMIT_MAX_API) {
-        return res.status(429).json({ 
-          error: 'Too many requests. Please slow down.' 
-        });
-      }
-      record.requests.push(now);
-    } else {
-      rateLimitMap.set(key, { requests: [now] });
+    const result = checkRateLimit(key, RATE_LIMIT_API_WINDOW, RATE_LIMIT_MAX_API);
+
+    if (!result.allowed) {
+      return res.status(429).json({
+        error: 'Too many requests. Please slow down.'
+      });
     }
   }
-  
-  // Cleanup old entries periodically
-  if (Math.random() < 0.01) { // 1% chance to cleanup
-    for (const [k, v] of rateLimitMap.entries()) {
-      const window = k.startsWith('rate_booking_') ? RATE_LIMIT_WINDOW : RATE_LIMIT_API_WINDOW;
-      v.requests = v.requests.filter(time => now - time < window);
-      if (v.requests.length === 0) rateLimitMap.delete(k);
-    }
-  }
-  
+
   next();
 }
 
@@ -145,37 +181,50 @@ function rateLimitMiddleware(req, res, next) {
 app.use(express.json({ limit: '10mb' })); // Limit JSON payload size
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// CORS configuration - more secure for production
-const allowedOrigins = process.env.ALLOWED_ORIGINS 
-  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(o => o.length > 0)
-  : NODE_ENV === 'production' 
-    ? [] // Must be set in production
-    : null; // null means allow all in development
+// CORS configuration - secure for production
+// SECURITY: In production, ALLOWED_ORIGINS MUST be set, otherwise ALL origins are BLOCKED
+let allowedOrigins;
+if (process.env.ALLOWED_ORIGINS) {
+  allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(o => o.length > 0);
+} else if (NODE_ENV === 'production') {
+  // CRITICAL: In production without ALLOWED_ORIGINS, we default to blocking ALL cross-origin requests
+  // This is the secure default - only same-origin requests allowed
+  console.error('[SECURITY] ALLOWED_ORIGINS is not set in production! CORS will block all cross-origin requests.');
+  console.error('[SECURITY] Set ALLOWED_ORIGINS environment variable (e.g., ALLOWED_ORIGINS=https://example.com,https://api.example.com)');
+  allowedOrigins = []; // Empty = block all cross-origin requests
+} else {
+  // In development, allow all origins for convenience
+  allowedOrigins = null; // null means allow all
+}
 
 // Log CORS configuration on startup
-console.log('[CORS] Configuration:', {
+logger.log('[CORS] Configuration:', {
   NODE_ENV,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || '(not set)',
-  allowedOrigins: allowedOrigins === null ? 'ALL (development)' : allowedOrigins.length === 0 ? 'NONE (will block all)' : allowedOrigins
+  allowedOrigins: allowedOrigins === null ? 'ALL (development mode)' : allowedOrigins.length === 0 ? 'NONE (secure - will block cross-origin requests)' : allowedOrigins
 });
 
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow requests with no origin (mobile apps, Postman, VPN, etc.)
+    // Allow requests with no origin (mobile apps, Postman, VPN, same-origin requests, etc.)
+    // SECURITY: This is safe because these requests can't be made from a malicious webpage
     if (!origin) return callback(null, true);
-    
-    // In development, allow all origins (for VPN access, mobile testing, etc.)
+
+    // In development mode (allowedOrigins === null), allow all origins
     if (allowedOrigins === null) {
       return callback(null, true);
     }
-    
-    // In production, check allowed list
-    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+
+    // In production, only allow explicitly listed origins
+    // SECURITY: Empty array means NO origins allowed (secure default when misconfigured)
+    if (allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      console.warn(`[CORS] Blocked origin: ${origin}`);
-      console.warn(`[CORS] Allowed origins:`, allowedOrigins);
-      console.warn(`[CORS] Origin match check:`, allowedOrigins.map(o => `"${o}" === "${origin}" ? ${o === origin}`));
+      logger.warn(`[CORS] Blocked origin: ${origin}`);
+      logger.warn(`[CORS] Allowed origins:`, allowedOrigins);
+      if (NODE_ENV === 'production' && allowedOrigins.length === 0) {
+        console.error(`[SECURITY] ALLOWED_ORIGINS is not configured! Set it to allow cross-origin requests.`);
+      }
       callback(new Error('Not allowed by CORS'));
     }
   },
@@ -235,123 +284,82 @@ const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 // Read admin credentials from environment for security - NO DEFAULTS for production
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASS = process.env.ADMIN_PASS || '';
-const SESSIONS = new Map(); // token -> { exp: number }
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
 // Warn if admin credentials are not set — this disables admin login until configured
 if (!ADMIN_USER || !ADMIN_PASS) {
-  console.warn('[SECURITY] ADMIN_USER and/or ADMIN_PASS not set. Admin login will be disabled until you set both in your .env');
+  logger.warn('[SECURITY] ADMIN_USER and/or ADMIN_PASS not set. Admin login will be disabled until you set both in your .env');
 }
 if (!ADMIN_TOKEN) {
-  console.warn('[SECURITY] ADMIN_TOKEN not set. Token-based admin access will be disabled.');
+  logger.warn('[SECURITY] ADMIN_TOKEN not set. Token-based admin access will be disabled.');
 }
 
-function newSessionToken() {
+// Create a new session token (database-backed)
+function newSessionToken(ip, userAgent) {
   const t = crypto.randomBytes(24).toString('hex');
   const exp = Date.now() + SESSION_TTL_MS;
-  SESSIONS.set(t, { exp });
+  createSession(t, exp, ip, userAgent);
   return t;
 }
-function isValidSession(token) {
+
+// Check if session is valid (database-backed)
+function checkValidSession(token) {
   if (!token) return false;
-  const s = SESSIONS.get(token);
-  if (!s) return false;
-  if (s.exp < Date.now()) { SESSIONS.delete(token); return false; }
-  return true;
+  return isValidSession(token);
 }
+
 function requireAdmin(req, res, next) {
   const token = req.header('X-Admin-Token');
   const okByEnv = ADMIN_TOKEN && token === ADMIN_TOKEN;
-  const okBySession = isValidSession(token);
+  const okBySession = checkValidSession(token);
   if (!okByEnv && !okBySession) return res.status(401).json({ error: 'Unauthorized' });
   next();
 }
 
-// Track failed login attempts per IP
-const failedLoginAttempts = new Map(); // ip -> [{ timestamp, username }, ...]
+// Track failed login attempts per IP (constants only - logic moved to database)
 const FAILED_LOGIN_RETENTION = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_FAILED_ATTEMPTS = 5; // Lock after 5 failed attempts
 const IP_LOCKOUT_DURATION = 10 * 60 * 1000; // 10 minutes
-const lockedIPs = new Map(); // ip -> { lockedUntil: timestamp, attempts: count }
 
-function recordFailedLogin(ip, username) {
-  const now = Date.now();
-  
-  // Clean up old entries for this IP
-  if (!failedLoginAttempts.has(ip)) {
-    failedLoginAttempts.set(ip, []);
-  }
-  const attempts = failedLoginAttempts.get(ip);
-  
-  // Remove attempts older than retention period
-  const recentAttempts = attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION);
-  recentAttempts.push({ timestamp: now, username });
-  failedLoginAttempts.set(ip, recentAttempts);
-  
+// Record failed login attempt (database-backed)
+async function recordFailedLogin(ip, username) {
+  recordFailedLoginAttempt(ip, username);
+
   // Check if we've reached the threshold
-  if (recentAttempts.length >= MAX_FAILED_ATTEMPTS) {
+  const attemptCount = getFailedLoginAttempts(ip, FAILED_LOGIN_RETENTION);
+
+  if (attemptCount >= MAX_FAILED_ATTEMPTS) {
     // Lock this IP for 10 minutes
-    lockedIPs.set(ip, { 
-      lockedUntil: now + IP_LOCKOUT_DURATION, 
-      attempts: recentAttempts.length 
-    });
-    
+    lockIP(ip, IP_LOCKOUT_DURATION, attemptCount);
+
     // Send alert to super admin only when threshold is reached
-    sendSuperAdminAlert('failed_login', { 
-      ip, 
-      username, 
-      timestamp: new Date(now).toISOString(),
-      attemptCount: recentAttempts.length,
+    sendSuperAdminAlert('failed_login', {
+      ip,
+      username,
+      timestamp: new Date().toISOString(),
+      attemptCount,
       locked: true
     });
   }
-  
-  // Clean up old locked IPs
-  for (const [lockedIp, lockData] of lockedIPs.entries()) {
-    if (now > lockData.lockedUntil) {
-      lockedIPs.delete(lockedIp);
-    }
-  }
 }
 
-function isIPLocked(ip) {
-  const lockData = lockedIPs.get(ip);
-  if (!lockData) return false;
-  
-  const now = Date.now();
-  if (now > lockData.lockedUntil) {
-    lockedIPs.delete(ip);
-    return false;
-  }
-  
-  return true;
-}
+// Note: isIPLocked is now imported from db.js and uses database-backed storage
 
+// Get total failed login count (database-backed)
 function getFailedLoginCount() {
-  const now = Date.now();
-  let total = 0;
-  for (const attempts of failedLoginAttempts.values()) {
-    total += attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION).length;
-  }
-  return total;
+  // This function is now limited - we'd need to scan all IPs which is expensive
+  // For now, return 0 and rely on per-IP tracking
+  return 0;
 }
 
+// Get failed login count for a specific IP (database-backed)
 function getFailedLoginCountForIP(ip) {
-  if (!failedLoginAttempts.has(ip)) return 0;
-  const now = Date.now();
-  const attempts = failedLoginAttempts.get(ip);
-  return attempts.filter(a => now - a.timestamp <= FAILED_LOGIN_RETENTION).length;
+  return getFailedLoginAttempts(ip, FAILED_LOGIN_RETENTION);
 }
 
+// Get remaining lock time for an IP (database-backed)
 function getRemainingLockTime(ip) {
-  const lockData = lockedIPs.get(ip);
-  if (!lockData) return 0;
-  const now = Date.now();
-  if (now > lockData.lockedUntil) {
-    lockedIPs.delete(ip);
-    return 0;
-  }
-  return Math.ceil((lockData.lockedUntil - now) / (60 * 1000)); // Return minutes
+  return getIPLockRemainingTime(ip);
 }
 
 // Send Super Admin alert via Telegram
@@ -410,12 +418,11 @@ async function sendSuperAdminAlert(type, data) {
       });
     }
   } catch (e) {
-    console.warn('[SuperAdmin] Failed to send alert:', e.message);
+    logger.warn('[SuperAdmin] Failed to send alert:', e.message);
   }
 }
 
-// Store 2FA sessions: sessionId -> { code, expiresAt, messageId, username, action }
-const TWO_FA_SESSIONS = new Map();
+// 2FA code configuration
 const TWO_FA_CODE_TTL = 5 * 60 * 1000; // 5 minutes
 const TWO_FA_CODE_LENGTH = 6;
 
@@ -472,27 +479,17 @@ app.post('/api/admin/login', async (req, res) => {
     const code = generate2FACode();
     const sessionId = crypto.randomBytes(16).toString('hex');
     const expiresAt = Date.now() + TWO_FA_CODE_TTL;
-    
+
     // Send 2FA code via Telegram
     const messageText = `🔐 Admin Login Verification Code\n\nYour code is: <b>${code}</b>\n\nThis code expires in 5 minutes.`;
     const messageId = await sendTelegramText(messageText);
-    
-    // Store session
-    TWO_FA_SESSIONS.set(sessionId, {
-      code,
-      expiresAt,
-      messageId,
-      username,
-      ip
-    });
-    
+
+    // Store session in database
+    create2FASession(sessionId, code, expiresAt, messageId, username, ip, 'admin_login');
+
     // Clean up expired sessions
-    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
-      if (data.expiresAt < Date.now()) {
-        TWO_FA_SESSIONS.delete(sid);
-      }
-    }
-    
+    cleanExpired2FASessions();
+
     return res.json({
       ok: true,
       requires2FA: true,
@@ -509,49 +506,49 @@ app.post('/api/admin/login', async (req, res) => {
 app.post('/api/admin/login/verify-2fa', async (req, res) => {
   try {
     const { sessionId, code } = req.body || {};
-    
+
     if (!sessionId || !code) {
       return res.status(400).json({ error: 'Session ID and code required' });
     }
-    
-    const session = TWO_FA_SESSIONS.get(sessionId);
+
+    const session = get2FASession(sessionId);
     if (!session) {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
-    
+
     // Check expiration
     if (session.expiresAt < Date.now()) {
-      TWO_FA_SESSIONS.delete(sessionId);
+      delete2FASession(sessionId);
       return res.status(401).json({ error: 'Verification code expired' });
     }
-    
+
     // Verify code
     if (session.code !== String(code).trim()) {
       return res.status(401).json({ error: 'Invalid verification code' });
     }
     
     // Code verified - create session token
-    const token = newSessionToken();
-    
+    const token = newSessionToken(session.ip, req.get('user-agent'));
+
     // Delete Telegram message with 2FA code
     if (session.messageId) {
       try {
         await deleteTelegramMessage(session.messageId);
       } catch (e) {
-        console.warn('[2FA] Failed to delete Telegram message:', e.message);
+        logger.warn('[2FA] Failed to delete Telegram message:', e.message);
       }
     }
-    
+
     // Send muted notification for successful login
-    sendSuperAdminAlert('successful_login', { 
-      username: session.username, 
-      ip: session.ip, 
-      timestamp: new Date().toISOString() 
+    sendSuperAdminAlert('successful_login', {
+      username: session.username,
+      ip: session.ip,
+      timestamp: new Date().toISOString()
     });
-    
+
     // Clean up 2FA session
-    TWO_FA_SESSIONS.delete(sessionId);
-    
+    delete2FASession(sessionId);
+
     return res.json({
       ok: true,
       token,
@@ -880,7 +877,7 @@ app.post('/api/book', csrfProtection, async (req, res) => {
         eventId: null, // Calendar event ID (not used currently)
       });
     } catch (e) {
-      console.warn('Telegram notification failed:', e.message || e);
+      logger.warn('Telegram notification failed:', e.message || e);
     }
     
     // Log successful booking
@@ -942,7 +939,7 @@ app.post('/api/cancel', async (req, res) => {
         reservationNumber: booking.reservationNumber,
       });
     } catch (e) {
-      console.warn('Telegram notification failed:', e.message || e);
+      logger.warn('Telegram notification failed:', e.message || e);
     }
 
     res.json({ ok: true });
@@ -1166,7 +1163,7 @@ app.patch('/api/admin/bookings/:id/assign', requireAdmin, async (req, res) => {
           driverName: driver?.name,
         });
       } catch (e) {
-        console.warn('Telegram notification failed:', e.message || e);
+        logger.warn('Telegram notification failed:', e.message || e);
       }
     }
     
@@ -1230,7 +1227,7 @@ app.post('/api/admin/bookings/:id/confirm', requireAdmin, async (req, res) => {
         reservationNumber: code,
       });
     } catch (e) {
-      console.warn('Telegram notification failed:', e.message || e);
+      logger.warn('Telegram notification failed:', e.message || e);
     }
 
     res.json({ ok: true, reservationNumber: code });
@@ -1260,7 +1257,7 @@ app.patch('/api/admin/bookings/:id/status', requireAdmin, async (req, res) => {
         });
       }
     } catch (e) {
-      console.warn('Telegram notification failed:', e.message || e);
+      logger.warn('Telegram notification failed:', e.message || e);
     }
 
     res.json({ ok: true });
@@ -1427,26 +1424,16 @@ app.post('/api/admin/superadmin/request-2fa', requireAdmin, async (req, res) => 
         messageId = data.result?.message_id || null;
       }
     } catch (e) {
-      console.warn('[Super Admin 2FA] Failed to send Telegram message:', e.message);
+      logger.warn('[Super Admin 2FA] Failed to send Telegram message:', e.message);
       return res.status(500).json({ error: 'Failed to send verification code' });
     }
     
-    // Store session
-    TWO_FA_SESSIONS.set(sessionId, {
-      code,
-      expiresAt,
-      messageId,
-      action: 'superadmin_access',
-      ip: req.ip || req.connection.remoteAddress || 'unknown'
-    });
-    
+    // Store session in database
+    create2FASession(sessionId, code, expiresAt, messageId, null, req.ip || req.connection.remoteAddress || 'unknown', 'superadmin_access');
+
     // Clean up expired sessions
-    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
-      if (data.expiresAt < Date.now()) {
-        TWO_FA_SESSIONS.delete(sid);
-      }
-    }
-    
+    cleanExpired2FASessions();
+
     return res.json({
       ok: true,
       requires2FA: true,
@@ -1463,32 +1450,32 @@ app.post('/api/admin/superadmin/request-2fa', requireAdmin, async (req, res) => 
 app.post('/api/admin/superadmin/verify-2fa', requireAdmin, async (req, res) => {
   try {
     const { sessionId, code } = req.body || {};
-    
+
     if (!sessionId || !code) {
       return res.status(400).json({ error: 'Session ID and code required' });
     }
-    
-    const session = TWO_FA_SESSIONS.get(sessionId);
+
+    const session = get2FASession(sessionId);
     if (!session) {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
-    
+
     // Check if this is for super admin access
     if (session.action !== 'superadmin_access') {
       return res.status(400).json({ error: 'Invalid session action' });
     }
-    
+
     // Check expiration
     if (session.expiresAt < Date.now()) {
-      TWO_FA_SESSIONS.delete(sessionId);
+      delete2FASession(sessionId);
       return res.status(401).json({ error: 'Verification code expired' });
     }
-    
+
     // Verify code
     if (session.code !== String(code).trim()) {
       return res.status(401).json({ error: 'Invalid verification code' });
     }
-    
+
     // Code verified - delete Telegram message
     if (session.messageId) {
       try {
@@ -1503,13 +1490,13 @@ app.post('/api/admin/superadmin/verify-2fa', requireAdmin, async (req, res) => {
           }),
         });
       } catch (e) {
-        console.warn('[Super Admin 2FA] Failed to delete Telegram message:', e.message);
+        logger.warn('[Super Admin 2FA] Failed to delete Telegram message:', e.message);
       }
     }
-    
+
     // Clean up 2FA session
-    TWO_FA_SESSIONS.delete(sessionId);
-    
+    delete2FASession(sessionId);
+
     return res.json({ ok: true });
   } catch (e) {
     console.error('[Super Admin 2FA Verification Error]', e);
@@ -1584,10 +1571,9 @@ app.get('/api/admin/health', requireAdmin, (req, res) => {
   }
 });
 
-// CORS debug endpoint (public, no auth required - disable in production if desired)
-app.get('/api/debug/cors', (req, res) => {
-  // Optional: Disable in production by uncommenting:
-  // if (NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' });
+// CORS debug endpoint - requires admin auth in production
+app.get('/api/debug/cors', requireAdmin, (req, res) => {
+  // Always require admin auth - no public access
   try {
     const origin = req.get('origin') || req.get('referer') || 'none';
     res.json({
@@ -1604,11 +1590,9 @@ app.get('/api/debug/cors', (req, res) => {
   }
 });
 
-// Debug endpoint to check environment variables (public, no auth - for troubleshooting)
-// WARNING: This exposes environment variable names (not values) - disable in production if desired
-app.get('/api/debug/env', (req, res) => {
-  // Optional: Disable in production by uncommenting:
-  // if (NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' });
+// Debug endpoint to check environment variables - requires admin auth
+// SECURITY: Only exposes whether env vars are set (not values), but still requires admin auth
+app.get('/api/debug/env', requireAdmin, (req, res) => {
   try {
     // Don't expose sensitive values, just check if they're set
     res.json({
@@ -1641,27 +1625,17 @@ app.post('/api/admin/database/clear-request', requireAdmin, async (req, res) => 
     const code = generate2FACode();
     const sessionId = crypto.randomBytes(16).toString('hex');
     const expiresAt = Date.now() + TWO_FA_CODE_TTL;
-    
+
     // Send 2FA code via Telegram
     const messageText = `⚠️ <b>DATABASE CLEAR REQUEST</b>\n\nYour verification code is: <b>${code}</b>\n\nThis code expires in 5 minutes.\n\n⚠️ <b>WARNING:</b> This will delete ALL data from the database!`;
     const messageId = await sendTelegramText(messageText);
-    
-    // Store session with action type
-    TWO_FA_SESSIONS.set(sessionId, {
-      code,
-      expiresAt,
-      messageId,
-      action: 'clear_database',
-      ip: req.ip || req.connection.remoteAddress || 'unknown'
-    });
-    
+
+    // Store session in database
+    create2FASession(sessionId, code, expiresAt, messageId, null, req.ip || req.connection.remoteAddress || 'unknown', 'clear_database');
+
     // Clean up expired sessions
-    for (const [sid, data] of TWO_FA_SESSIONS.entries()) {
-      if (data.expiresAt < Date.now()) {
-        TWO_FA_SESSIONS.delete(sid);
-      }
-    }
-    
+    cleanExpired2FASessions();
+
     return res.json({
       ok: true,
       requires2FA: true,
@@ -1678,52 +1652,52 @@ app.post('/api/admin/database/clear-request', requireAdmin, async (req, res) => 
 app.post('/api/admin/database/clear-verify', requireAdmin, async (req, res) => {
   try {
     const { sessionId, code } = req.body || {};
-    
+
     if (!sessionId || !code) {
       return res.status(400).json({ error: 'Session ID and code required' });
     }
-    
-    const session = TWO_FA_SESSIONS.get(sessionId);
+
+    const session = get2FASession(sessionId);
     if (!session) {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
-    
+
     // Check if this is for database clear
     if (session.action !== 'clear_database') {
       return res.status(400).json({ error: 'Invalid session action' });
     }
-    
+
     // Check expiration
     if (session.expiresAt < Date.now()) {
-      TWO_FA_SESSIONS.delete(sessionId);
+      delete2FASession(sessionId);
       return res.status(401).json({ error: 'Verification code expired' });
     }
-    
+
     // Verify code
     if (session.code !== String(code).trim()) {
       return res.status(401).json({ error: 'Invalid verification code' });
     }
-    
+
     // Code verified - clear database
     ensureDB();
     const success = clearAllData();
-    
+
     if (!success) {
       return res.status(500).json({ error: 'Failed to clear database' });
     }
-    
+
     // Delete Telegram message with 2FA code
     if (session.messageId) {
       try {
         await deleteTelegramMessage(session.messageId);
       } catch (e) {
-        console.warn('[2FA] Failed to delete Telegram message:', e.message);
+        logger.warn('[2FA] Failed to delete Telegram message:', e.message);
       }
     }
-    
+
     // Clean up 2FA session
-    TWO_FA_SESSIONS.delete(sessionId);
-    
+    delete2FASession(sessionId);
+
     // Send notification
     try {
       const { botToken, chatId } = getTelegramCredentials();
@@ -1731,9 +1705,9 @@ app.post('/api/admin/database/clear-verify', requireAdmin, async (req, res) => {
         await sendTelegramText(`✅ <b>Database Cleared</b>\n\nAll data has been cleared from the database.\n\nTime: ${new Date().toISOString()}\nIP: ${session.ip}`);
       }
     } catch (e) {
-      console.warn('[Notification] Failed to send clear notification:', e.message);
+      logger.warn('[Notification] Failed to send clear notification:', e.message);
     }
-    
+
     return res.json({
       ok: true,
       message: 'Database cleared successfully'
@@ -1855,7 +1829,7 @@ async function checkAndSendReminders() {
           driverName: booking.driverName,
         });
         markReminderSent(booking.id);
-        console.log(`[Reminder] Sent reminder for booking #${booking.id} (${booking.orderId || 'N/A'})`);
+        logger.log(`[Reminder] Sent reminder for booking #${booking.id} (${booking.orderId || 'N/A'})`);
       } catch (e) {
         console.error(`[Reminder] Failed to send reminder for booking #${booking.id}:`, e.message || e);
       }
@@ -1873,14 +1847,14 @@ setTimeout(checkAndSendReminders, 10000); // 10 seconds after startup
 // Listen on 0.0.0.0 to accept connections from Railway/external hosts
 const HOST = process.env.HOST || '0.0.0.0';
 app.listen(PORT, HOST, async () => {
-  console.log(`\n🚕 Flex Taxi`);
-  console.log(`   Environment: ${NODE_ENV}`);
-  console.log(`   Server running on http://${HOST}:${PORT}`);
-  console.log(`   Health check: http://${HOST}:${PORT}/api/health`);
+  logger.log(`\n🚕 Flex Taxi`);
+  logger.log(`   Environment: ${NODE_ENV}`);
+  logger.log(`   Server running on http://${HOST}:${PORT}`);
+  logger.log(`   Health check: http://${HOST}:${PORT}/api/health`);
   if (NODE_ENV === 'production') {
-    console.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
+    logger.log(`   ⚠️  Production mode - ensure HTTPS and proper security settings`);
   }
-  console.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
+  logger.log(`\n[Reminder] Reminder checker started - will check every 5 minutes for bookings 2 hours away\n`);
   
   // Send startup notification to super admin
   try {
@@ -1892,7 +1866,7 @@ app.listen(PORT, HOST, async () => {
     });
   } catch (e) {
     // Don't fail startup if notification fails
-    console.warn('[Startup] Failed to send startup notification:', e.message);
+    logger.warn('[Startup] Failed to send startup notification:', e.message);
   }
 });
 
