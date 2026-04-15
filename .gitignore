@@ -49,3 +49,6 @@ public/uploads/
 tmp/
 temp/
 *.tmp
+
+# Fly.io secrets reference
+FLY-SECRETS.md
